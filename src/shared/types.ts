@@ -1,0 +1,164 @@
+// Domain types shared by the server and the client. No Bun/node imports here.
+
+export type SessionStatus = "idle" | "running" | "waiting" | "done" | "failed"
+export type SessionMode = "design" | "build"
+
+export interface ProjectInfo {
+  id: string
+  name: string
+  path: string
+  lastActiveAt: number
+}
+
+export interface CheckState {
+  head: string | null
+  dirty: string[]
+  at: number
+}
+
+export interface ChangeReport {
+  total: number
+  files: string[]
+  byNode: { nodeId: string; label: string; files: string[] }[]
+}
+
+export interface SessionSummary {
+  context: string
+  rules: string[]
+  openQuestions: string[]
+  updatedAt: number
+}
+
+export interface RejectedOption {
+  decisionKey: string
+  key: string
+  title: string
+}
+
+export interface SessionMeta {
+  id: string
+  projectId: string
+  title: string
+  status: SessionStatus
+  mode: SessionMode
+  model: string
+  createdAt: number
+  updatedAt: number
+  started: boolean
+  wrapped: boolean
+  decisionCount: number
+  summary?: SessionSummary
+  lastCheck?: CheckState
+  /** Filled by the server for lists: files changed since the last check. */
+  changedFiles?: number
+}
+
+/** A minimal Excalidraw element. Extra fields are carried through untouched. */
+export interface El {
+  id: string
+  type: string
+  x: number
+  y: number
+  width: number
+  height: number
+  version: number
+  versionNonce: number
+  isDeleted: boolean
+  frameId?: string | null
+  containerId?: string | null
+  boundElements?: { id: string; type: string }[] | null
+  customData?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+export interface DecisionOption {
+  key: string
+  title: string
+  note: string
+}
+
+export type TranscriptItem =
+  | { kind: "user"; id: string; at: number; text: string; selection?: string[]; hasImage?: boolean }
+  | { kind: "assistant"; id: string; at: number; text: string }
+  | {
+      kind: "tool"
+      id: string
+      at: number
+      endedAt?: number
+      name: string
+      label: string
+      detail?: string
+      status: "running" | "done" | "error"
+      canvas: boolean
+      file?: string
+      added?: number
+      removed?: number
+    }
+  | {
+      kind: "decision"
+      id: string
+      at: number
+      question: string
+      options: DecisionOption[]
+      status: "open" | "chosen"
+      chosenKey?: string
+    }
+  | {
+      kind: "record"
+      id: string
+      at: number
+      decisionKey: string
+      title: string
+      chosen: { key: string; title: string }
+      fields: RecordFields
+      status: "draft" | "saved"
+      savedId?: string
+    }
+  | { kind: "note"; id: string; at: number; text: string; tone?: "info" | "warn" | "success" }
+  | {
+      kind: "permission"
+      id: string
+      at: number
+      requestId: string
+      tool: string
+      summary: string
+      status: "pending" | "allowed" | "denied"
+    }
+
+export interface RecordFields {
+  why: string
+  rejected: { key: string; title: string; reason: string }[]
+  revisitIf: string
+  rules: string[]
+}
+
+export interface Decision {
+  id: string
+  seq: number
+  title: string
+  question: string
+  chosen: { key: string; title: string }
+  why: string
+  rejected: { key: string; title: string; reason: string }[]
+  revisitIf: string
+  rules: string[]
+  sessionId: string
+  createdAt: number
+}
+
+export interface Settings {
+  model: string
+}
+
+export interface Activity {
+  nodeIds: string[]
+  files: string[]
+  warnings: string[]
+}
+
+export const MODELS: { id: string; label: string }[] = [
+  { id: "default", label: "Default" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { id: "claude-opus-5-5", label: "Opus 5.5" },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+]

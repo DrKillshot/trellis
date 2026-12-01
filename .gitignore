@@ -1,0 +1,6 @@
+node_modules
+dist
+public/excalidraw-assets
+*.log
+.DS_Store
+.trellis-dev
