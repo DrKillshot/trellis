@@ -149,6 +149,11 @@ describe("summary", () => {
     rejected: [{ key: "B", title: "Retry with backoff", reason: "Bad jobs | loop." }],
     revisitIf: "Volume drops",
     rules: ["Failed jobs are parked after 3 tries."],
+    consequences: ["Someone must drain the dead-letter queue."],
+    options: [
+      { key: "A", title: "Dead-letter queue", pros: ["Bad jobs never block good ones"], cons: ["Needs monitoring"] },
+      { key: "B", title: "Retry with backoff", pros: ["Simple"], cons: ["Poison jobs loop"] },
+    ],
     sessionId: "s",
     createdAt: 0,
   }
@@ -157,8 +162,13 @@ describe("summary", () => {
     const md = summaryMarkdown(parts)
     expect(md).toContain("# Order pipeline: design summary")
     expect(md).toContain("```mermaid")
-    expect(md).toContain("| D5 | Dead-letter queue |")
-    expect(md).toContain("Bad jobs \\| loop.")
+    expect(md).toContain("### D5 · Dead-letter queue")
+    expect(md).toContain("**A · Dead-letter queue (chosen)**")
+    expect(md).toContain("- Pro: Bad jobs never block good ones")
+    expect(md).toContain("- Con: Poison jobs loop")
+    expect(md).toContain("- Why not: Bad jobs | loop.")
+    expect(md).toContain("**Consequences**")
+    expect(md).toContain("- Someone must drain the dead-letter queue.")
     expect(md).toContain("## Rules")
     expect(md).toContain("Failed jobs are parked after 3 tries.")
     expect(md).toContain("Who watches the DLQ?")

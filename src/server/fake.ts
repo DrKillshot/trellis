@@ -26,7 +26,7 @@ export const fakeRunner: Runner = async (hub: Hub, s: SessionState, input) => {
   const chosen = input.text.match(/^I choose option (\w+)/)
   const decisionId = input.text.match(/decision_id "([^"]+)"/)?.[1]
   if (chosen && decisionId) {
-    await call("record_decision", { decision_id: decisionId, title: "Park failing jobs", why: "Bad jobs stop blocking good ones and nothing is lost.", rejected: [{ key: chosen[1] === "A" ? "B" : "A", reason: "Retries forever and hides real bugs." }], revisit_if: "Failures become rare enough to retry inline.", rules: ["Failed jobs are parked after 3 tries."] }, "Drafted the decision record")
+    await call("record_decision", { decision_id: decisionId, title: "Park failing jobs", why: "Bad jobs stop blocking good ones and nothing is lost.", rejected: [{ key: chosen[1] === "A" ? "B" : "A", reason: "Retries forever and hides real bugs." }], revisit_if: "Failures become rare enough to retry inline.", rules: ["Failed jobs are parked after 3 tries."], consequences: ["Someone has to watch and drain the dead-letter queue.", "A bad job can no longer block the queue.", "Needs an alert on queue depth."] }, "Drafted the decision record")
     await say("Done. The chosen option is now part of the design and the other one is folded away. Edit the record and save it to the log when it reads right.")
     return
   }
@@ -44,8 +44,8 @@ export const fakeRunner: Runner = async (hub: Hub, s: SessionState, input) => {
         question: "What happens when a job keeps failing?",
         attach_to: "Worker",
         options: [
-          { key: "A", title: "Dead-letter queue", note: "Parks bad jobs after 3 tries; needs someone to look.", nodes: [{ label: "Retry x3" }, { label: "Dead letters", color: "red" }], edges: [{ from: "Retry x3", to: "Dead letters", label: "still failing" }] },
-          { key: "B", title: "Retry with backoff", note: "Simple, but a poison job loops forever.", nodes: [{ label: "Backoff" }, { label: "Retry", dashed: true }], edges: [{ from: "Backoff", to: "Retry" }] },
+          { key: "A", title: "Dead-letter queue", note: "Park a job after 3 failed tries.", pros: ["Bad jobs never block good ones", "Nothing is lost"], cons: ["Needs someone to watch the queue"], nodes: [{ label: "Retry x3" }, { label: "Dead letters", color: "red" }], edges: [{ from: "Retry x3", to: "Dead letters", label: "still failing" }] },
+          { key: "B", title: "Retry with backoff", note: "Retry with growing delays.", pros: ["Simple to build"], cons: ["A poison job loops forever", "Hides real bugs"], nodes: [{ label: "Backoff" }, { label: "Retry", dashed: true }], edges: [{ from: "Backoff", to: "Retry" }] },
         ],
       },
       "Drew the options",

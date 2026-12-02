@@ -77,6 +77,12 @@ function DecisionCard({ item, sessionId, busy }: { item: Extract<TranscriptItem,
             <span>
               <div className="ot">{o.title}</div>
               <div className="on">{o.note}</div>
+              {(o.pros?.length || o.cons?.length) ? (
+                <ul className="proscons">
+                  {o.pros?.map((x, i) => <li key={`p${i}`} className="pro">{x}</li>)}
+                  {o.cons?.map((x, i) => <li key={`c${i}`} className="con">{x}</li>)}
+                </ul>
+              ) : null}
             </span>
           </button>
         ))}

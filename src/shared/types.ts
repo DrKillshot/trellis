@@ -75,6 +75,16 @@ export interface DecisionOption {
   key: string
   title: string
   note: string
+  pros: string[]
+  cons: string[]
+}
+
+/** An option as kept in the record: every option that was considered, with its trade-offs. */
+export interface ConsideredOption {
+  key: string
+  title: string
+  pros: string[]
+  cons: string[]
 }
 
 export type TranscriptItem =
@@ -130,6 +140,9 @@ export interface RecordFields {
   rejected: { key: string; title: string; reason: string }[]
   revisitIf: string
   rules: string[]
+  /** What follows from the choice, good and bad. */
+  consequences: string[]
+  options: ConsideredOption[]
 }
 
 export interface Decision {
@@ -142,6 +155,9 @@ export interface Decision {
   rejected: { key: string; title: string; reason: string }[]
   revisitIf: string
   rules: string[]
+  /** Absent on decisions saved before these existed. */
+  consequences?: string[]
+  options?: ConsideredOption[]
   sessionId: string
   createdAt: number
 }

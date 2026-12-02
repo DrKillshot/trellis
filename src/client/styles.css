@@ -266,3 +266,11 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .fp-row:hover { background: hsl(var(--foreground) / .06); }
 .fp-row.sel { background: hsl(var(--foreground) / .1); }
 .rec-row { display: flex; align-items: center; gap: 10px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 12px; padding: 8px 12px; }
+
+.proscons { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px; }
+.proscons li { display: flex; gap: 8px; }
+.proscons li::before { flex: none; width: 14px; text-align: center; font-weight: 600; }
+.proscons .pro::before { content: "+"; color: var(--success); }
+.proscons .con::before { content: "−"; color: var(--logo); }
+.opt-block { border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 4px 12px 12px; margin-top: 14px; }
+.opt-block .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

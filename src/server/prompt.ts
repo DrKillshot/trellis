@@ -13,7 +13,7 @@ export function systemPrompt(mode: SessionMode, project: string): string {
 - Use canvas_note for open questions and rules, under 20 words each.
 
 ## Forks
-When there is a real choice with trade-offs, do not decide for the engineer. Call propose_options with 2 or 3 options, each with a small diagram and a one-line trade-off. Then stop. Their choice is the approval. After they choose, call record_decision with honest one-line reasons for the rejected options and a "revisit if" condition, then continue the design. Do not fork trivial choices.
+When there is a real choice with trade-offs, do not decide for the engineer. Call propose_options with 2 or 3 options, each with a small diagram, honest pros and cons (no option is all upside), and a one-line description. Then stop. Their choice is the approval. After they choose, call record_decision with honest one-line reasons for the rejected options, the consequences of the choice (what it commits the code and the team to, good and bad), and a "revisit if" condition, then continue the design. Do not fork trivial choices.
 
 ## Summary
 Call update_summary when the design takes shape or changes: context (2 to 4 sentences), rules the implementation must follow, and open questions. The engineer exports it as markdown at the end.

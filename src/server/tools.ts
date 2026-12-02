@@ -102,7 +102,7 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
       schema: {
         question: z.string().describe("The decision, as a question"),
         options: z
-          .array(z.object({ key: z.string().describe("A, B, C…"), title: z.string(), note: z.string().describe("One line: what it costs and what it buys"), nodes: z.array(node).min(1).max(8), edges: z.array(edge).default([]) }))
+          .array(z.object({ key: z.string().describe("A, B, C…"), title: z.string(), note: z.string().describe("One line: what this option is"), pros: z.array(z.string()).min(1).max(4).describe("Real advantages, each a short phrase"), cons: z.array(z.string()).min(1).max(4).describe("Real disadvantages and risks, each a short phrase. Every option has some."), nodes: z.array(node).min(1).max(8), edges: z.array(edge).default([]) }))
           .min(2)
           .max(4),
         attach_to: z.string().optional().describe("Existing box the options hang off, so they are drawn next to it"),
@@ -116,7 +116,7 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
           return { text: `Error: ${(err as Error).message}` }
         }
         await hub.commit(s, sc)
-        const options: DecisionOption[] = a.options.map((o: DecisionOption) => ({ key: o.key, title: o.title, note: o.note }))
+        const options: DecisionOption[] = a.options.map((o: DecisionOption) => ({ key: o.key, title: o.title, note: o.note, pros: o.pros ?? [], cons: o.cons ?? [] }))
         await hub.putItem(s, { kind: "decision", id: itemId, at: Date.now(), question: a.question, options, status: "open" })
         return { text: `Options drawn and shown to the user (decision_id ${itemId}). Stop now and wait for their choice.` }
       },
@@ -124,7 +124,7 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
     {
       name: "record_decision",
       description:
-        "After the user has chosen an option: promote the chosen option's diagram into the design, fold the rejected options into one-line frames, and draft the decision record for the user to edit and save. Give honest one-line reasons for every rejected option and say when each would be worth revisiting.",
+        "After the user has chosen an option: promote the chosen option's diagram into the design, fold the rejected options into one-line frames, and draft the decision record for the user to edit and save. Give honest one-line reasons for every rejected option, the consequences of the choice, and when it would be worth revisiting.",
       schema: {
         decision_id: z.string(),
         title: z.string().describe("Short name, e.g. 'Dead-letter queue for failed jobs'"),
@@ -132,6 +132,7 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
         rejected: z.array(z.object({ key: z.string(), reason: z.string() })),
         revisit_if: z.string().describe("The condition under which this should be reconsidered"),
         rules: z.array(z.string()).default([]).describe("Rules the implementation must follow because of this decision"),
+        consequences: z.array(z.string()).min(1).max(6).describe("What follows from this choice for the code, operations and future work, good and bad. One short sentence each."),
       },
       run: async (a) => {
         const item = s.transcript.find((i) => i.id === a.decision_id)
@@ -149,6 +150,8 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
             .map((o) => ({ key: o.key, title: o.title, reason: reasons.get(o.key) ?? "" })),
           revisitIf: a.revisit_if,
           rules: a.rules ?? [],
+          consequences: a.consequences ?? [],
+          options: item.options.map((o) => ({ key: o.key, title: o.title, pros: o.pros ?? [], cons: o.cons ?? [] })),
         }
         await hub.putItem(s, {
           kind: "record",

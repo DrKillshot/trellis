@@ -117,7 +117,7 @@ export function Decisions({ projectId }: { projectId: string }) {
           <h2 style={{ margin: "8px 0 4px" }}>Decision log</h2>
           <div className="muted">Stored privately at <span className="mono">~/.trellis</span> as decisions.md and decisions.json. Edit anything here.</div>
           <table className="dtable" style={{ marginTop: 16 }}>
-            <thead><tr><th style={{ width: 52 }}>#</th><th>Decision</th><th>Chosen</th><th>Revisit if</th><th style={{ width: 70 }} /></tr></thead>
+            <thead><tr><th style={{ width: 52 }}>#</th><th>Decision</th><th>Chosen, and consequences</th><th>Revisit if</th><th style={{ width: 70 }} /></tr></thead>
             <tbody>
               {list.map((d) =>
                 editing === d.id && draft ? (
@@ -129,6 +129,7 @@ export function Decisions({ projectId }: { projectId: string }) {
                       {draft.rejected.map((r, i) => (
                         <div className="field" key={r.key}><label>Not chosen: {r.key} · {r.title}</label><textarea className="textarea" value={r.reason} onChange={(e) => setDraft({ ...draft, rejected: draft.rejected.map((x, k) => (k === i ? { ...x, reason: e.target.value } : x)) })} /></div>
                       ))}
+                      <div className="field"><label>Consequences (one per line)</label><textarea className="textarea" value={(draft.consequences ?? []).join("\n")} onChange={(e) => setDraft({ ...draft, consequences: e.target.value.split("\n").filter(Boolean) })} /></div>
                       <div className="field"><label>Revisit if</label><input className="input" value={draft.revisitIf} onChange={(e) => setDraft({ ...draft, revisitIf: e.target.value })} /></div>
                       <div className="field"><label>Rules (one per line)</label><textarea className="textarea" value={draft.rules.join("\n")} onChange={(e) => setDraft({ ...draft, rules: e.target.value.split("\n").filter(Boolean) })} /></div>
                     </td>
@@ -145,7 +146,11 @@ export function Decisions({ projectId }: { projectId: string }) {
                       {d.rejected.map((r) => <div key={r.key} className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>✗ {r.title}: {r.reason}</div>)}
                       <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{title(d.sessionId)} · {relativeTime(d.createdAt)}</div>
                     </td>
-                    <td>{d.chosen.title}<div className="muted" style={{ fontSize: 12.5 }}>{d.why}</div></td>
+                    <td>
+                      {d.chosen.title}
+                      <div className="muted" style={{ fontSize: 12.5 }}>{d.why}</div>
+                      {!!d.consequences?.length && <ul className="muted" style={{ fontSize: 12.5, margin: "6px 0 0", paddingLeft: 16 }}>{d.consequences.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+                    </td>
                     <td className="muted">{d.revisitIf}</td>
                     <td><button className="btn sm ghost" onClick={() => { setEditing(d.id); setDraft(d) }}>Edit</button></td>
                   </tr>
