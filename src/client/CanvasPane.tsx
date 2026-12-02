@@ -130,8 +130,11 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
         initialData={initial as any}
         theme="dark"
         excalidrawAPI={(api) => {
+          if (apiRef.current === api) return
           apiRef.current = api
           setCanvasApi(api)
+          // Fit once the pane has its real size; at mount it can still be zero.
+          setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85 } as any), 150)
         }}
         onChange={onChange}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false as any, toggleTheme: false } }}

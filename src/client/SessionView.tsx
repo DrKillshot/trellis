@@ -28,9 +28,16 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   const [drag, setDrag] = useState(false)
   const body = useRef<HTMLDivElement>(null)
 
+  // Always reload on entry: the copy in memory can be older than what the server has (canvas edits, agent drawing).
+  const [fresh, setFresh] = useState<string | null>(null)
   useEffect(() => {
-    if (open?.meta.id !== sessionId) void openSession(sessionId)
-  }, [sessionId, open?.meta.id, openSession])
+    let live = true
+    setFresh(null)
+    void openSession(sessionId).then(() => live && setFresh(sessionId))
+    return () => {
+      live = false
+    }
+  }, [sessionId, openSession])
 
   // Look for code changes when the window regains focus.
   useEffect(() => {
@@ -43,7 +50,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
     }
   }, [])
 
-  if (!open || open.meta.id !== sessionId) return <div className="main"><div className="muted" style={{ margin: "auto" }}>{loading ? "Opening…" : "Session not found"}</div></div>
+  if (!open || open.meta.id !== sessionId || fresh !== sessionId) return <div className="main"><div className="muted" style={{ margin: "auto" }}>{loading ? "Opening…" : "Session not found"}</div></div>
 
   const total = body.current?.clientWidth ?? 1200
   const canvasW = Math.min(Math.max(width || Math.round(total * 0.56), 320), Math.max(320, total - 380))

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import type { ChangeReport, Decision, El, ProjectInfo, SessionMeta, Settings, TranscriptItem } from "../shared/types"
+import { mergeElements } from "../shared/merge"
 import { client } from "./ws"
 
 export interface OpenSession {
@@ -138,7 +139,10 @@ client.onEvent((event, data) => {
       break
     }
     case "scene":
-      if (st.open?.meta.id === data.sessionId) sceneBus.dispatchEvent(new CustomEvent("scene", { detail: data.elements }))
+      if (st.open?.meta.id === data.sessionId) {
+        useStore.setState((s) => (s.open ? { open: { ...s.open, elements: mergeElements(s.open.elements, data.elements).merged } } : s))
+        sceneBus.dispatchEvent(new CustomEvent("scene", { detail: data.elements }))
+      }
       break
     case "activity":
       if (st.open?.meta.id === data.sessionId) useStore.setState({ activity: { nodeIds: data.nodeIds, files: data.files, warnings: data.warnings } })
