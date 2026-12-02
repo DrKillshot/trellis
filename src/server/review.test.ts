@@ -183,3 +183,14 @@ test("agent scope leaves out tool folders and lock files even if touched", async
   const v = await rpc("review.get", { sessionId: sid })
   expect(v.files.map((f: any) => f.path)).toEqual(["src/real.ts"])
 })
+
+test("edits already in the transcript count as the agent's (sessions from before recording)", async () => {
+  const pid = (globalThis as any).__rproj as string
+  const sid = (await rpc("sessions.create", { projectId: pid })).id
+  writeFileSync(join(proj, "src/old.ts"), "export {}\n")
+  writeFileSync(join(proj, "src/other.ts"), "export {}\n")
+  const s = await hub.load(sid)
+  await hub.putItem(s, { kind: "tool", id: "t1", at: Date.now(), name: "Edit", label: "Edited src/old.ts", status: "done", canvas: false, file: "src/old.ts" } as any)
+  const v = await rpc("review.get", { sessionId: sid })
+  expect(v.files.map((f: any) => f.path)).toEqual(["src/old.ts"])
+})

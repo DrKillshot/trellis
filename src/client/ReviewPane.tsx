@@ -22,8 +22,6 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
   const review = useStore((s) => s.review)
   const since = useStore((s) => s.reviewSince)
   const loadReview = useStore((s) => s.loadReview)
-  const scope = useStore((s) => s.reviewScope)
-  const setScope = useStore((s) => s.setReviewScope)
   const running = useStore((s) => s.open?.meta.status === "running")
   const toast = useStore((s) => s.toast)
   const [composer, setComposer] = useState<Target | null>(null)
@@ -104,10 +102,6 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
           <button className={cx(since === "all" && "on")} onClick={() => void loadReview("all")}>All changes</button>
           <button className={cx(since === "review" && "on")} disabled={!review.hasLastReview} onClick={() => void loadReview("review")} title={review.hasLastReview ? "Only what changed after you last sent a review" : "Send a review first"}>Since last review</button>
         </div>
-        <div className="seg">
-          <button className={cx(scope === "agent" && "on")} onClick={() => setScope("agent")} title="Only files the agent changed">Agent's changes</button>
-          <button className={cx(scope === "all" && "on")} onClick={() => setScope("all")} title="Everything that differs on disk, including your own edits and other tools">Everything on disk</button>
-        </div>
         <span className="grow" />
         <button className="link" title="Treat what is on disk right now as the starting point. Everything before this disappears from the list." onClick={() => confirm("Start the review from now? Changes made so far will no longer be listed.") && act(client.call("review.reset", { sessionId }))}>Reset baseline</button>
         {running && <span className="live"><i /> Agent is working</span>}
@@ -130,7 +124,7 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
         {review.files.length === 0 && (
           <div className="review-empty">
             <b>{since === "review" ? "Nothing new since your last review" : "No code changes yet"}</b>
-            <span>{since === "review" ? "The agent has not touched anything since you sent your comments." : "When the agent edits code in Build mode, the changes show up here as it works."}{scope === "agent" && review.others > 0 && ` ${review.others} other file${review.others === 1 ? " differs" : "s differ"} on disk (not from the agent).`}</span>
+            <span>{since === "review" ? "The agent has not touched anything since you sent your comments." : "When the agent edits code in Build mode, the changes show up here as it works."}</span>
           </div>
         )}
         {groups.map((g) => (
