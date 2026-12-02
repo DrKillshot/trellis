@@ -92,9 +92,9 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
   const canUseTool: CanUseTool = async (toolName, toolInput, opts) => {
     if (toolName.startsWith("mcp__trellis__") || READ_ONLY.has(toolName)) return { behavior: "allow", updatedInput: toolInput }
     const writes = WRITES.has(toolName)
-    if (s.meta.mode === "design" && (writes || toolName === "Bash")) {
-      if (writes) return { behavior: "deny", message: "Design mode: code edits are off. Tell the engineer to press 'Build from this' when the design is ready." }
-    }
+    // Design mode keeps code edits off whatever the permission setting says: it is the mode, not a prompt.
+    if (s.meta.mode === "design" && writes) return { behavior: "deny", message: "Design mode: code edits are off. Tell the engineer to press 'Build from this' when the design is ready." }
+    if (s.meta.permissions === "skip") return { behavior: "allow", updatedInput: toolInput }
     const requestId = crypto.randomUUID()
     const d = describeTool(toolName, toolInput, s.projectPath)
     await hub.putItem(s, { kind: "permission", id: requestId, at: Date.now(), requestId, tool: toolName, summary: d.detail ?? d.label, status: "pending" })

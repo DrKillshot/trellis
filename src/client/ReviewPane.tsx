@@ -115,7 +115,7 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
         <div className="review-hidden">
           Hidden:
           {review.ignored.map((g) => (
-            <span key={g} className="pill">{g}<button title="Show again" onClick={() => act(client.call("review.ignore", { sessionId, pattern: g, on: false }))}>×</button></span>
+            <span key={g} className="tag">{g}<button title="Show again" onClick={() => act(client.call("review.ignore", { sessionId, pattern: g, on: false }))}>×</button></span>
           ))}
           {review.hidden > 0 && <span className="muted">{review.hidden} file{review.hidden === 1 ? "" : "s"}</span>}
         </div>
@@ -186,7 +186,7 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
         <Chevron cls={collapsed ? "" : "open"} />
         <span className={cx("rf-status", file.status)} title={file.status}>{file.status === "added" ? "A" : file.status === "deleted" ? "D" : file.status === "renamed" ? "R" : "M"}</span>
         <span className="rf-path"><span className="muted">{dir}</span>{base}</span>
-        {open > 0 && <span className="pill amber">{open}</span>}
+        {open > 0 && <span className="tag amber">{open}</span>}
         <button className="link hide" title="Hide a folder from this list for the whole project" onClick={(e) => { e.stopPropagation(); const first = file.path.split("/")[0]!; const def = file.path.includes("/") ? (first.startsWith(".") ? first : file.path.slice(0, file.path.lastIndexOf("/"))) : file.path; const g = prompt("Hide files in this folder or matching this pattern:", def); if (g?.trim()) p.act(client.call("review.ignore", { sessionId: p.sessionId, pattern: g.trim(), on: true })) }}>Hide</button>
         <span className="rf-stat"><b className="stat-add">+{file.added}</b> <b className="stat-del">−{file.removed}</b></span>
         <label className="viewed" onClick={(e) => e.stopPropagation()}>
@@ -285,8 +285,8 @@ function Thread({ c, decisions, act, sessionId }: { c: ReviewComment } & Pick<Ca
     <div className={cx("cm", c.status)}>
       <div className="cm-top">
         <b>You</b>
-        <span className={cx("pill", st.cls)}>{st.label}</span>
-        {dec && <span className="pill dec" title={dec.title}>{dec.id} · {dec.title}</span>}
+        <span className={cx("tag", st.cls)}>{st.label}</span>
+        {dec && <span className="tag dec" title={dec.title}>{dec.id} · {dec.title}</span>}
         <span className="grow" />
         {c.status === "pending" && !editing && <button className="link" onClick={() => setEditing(true)}>Edit</button>}
         <button className="icon-btn" title="Delete" onClick={() => act(client.call("review.delete", { sessionId, id: c.id }))}><Trash /></button>
@@ -324,7 +324,7 @@ function Elsewhere({ comments, act, sessionId }: { comments: ReviewComment[]; ac
       <h4>Comments not on a visible line <span className="muted">{comments.length}</span></h4>
       {comments.map((c) => (
         <div key={c.id} className="rf">
-          <div className="rf-head static"><span className="rf-path">{c.file}<span className="muted">:{c.line}</span></span>{c.outdated && <span className="pill mute">Code changed</span>}</div>
+          <div className="rf-head static"><span className="rf-path">{c.file}<span className="muted">:{c.line}</span></span>{c.outdated && <span className="tag mute">Code changed</span>}</div>
           <div className="rf-body"><pre className="orig">{c.anchor.text}</pre><Thread c={c} decisions={[]} act={act} sessionId={sessionId} /></div>
         </div>
       ))}

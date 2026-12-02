@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { MODELS } from "../shared/types"
+import { MODELS, PERMISSIONS } from "../shared/types"
 import { captureCanvas } from "./canvasBridge"
 import { Hammer, Lock, Send, Stop, Target, X } from "./icons"
 import { useStore } from "./store"
@@ -68,6 +68,11 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           <span className="pill">
             <select value={open.meta.model} onChange={(e) => client.call("sessions.patch", { sessionId: open.meta.id, model: e.target.value })}>
               {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </span>
+          <span className={cx("pill", open.meta.permissions === "skip" && "warn")} title="Whether the agent asks before running commands or editing files">
+            <select value={open.meta.permissions ?? "ask"} onChange={(e) => client.call("sessions.patch", { sessionId: open.meta.id, permissions: e.target.value })}>
+              {PERMISSIONS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </span>
           <div className="grow" />

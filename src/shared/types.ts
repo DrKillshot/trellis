@@ -43,6 +43,8 @@ export interface SessionMeta {
   status: SessionStatus
   mode: SessionMode
   model: string
+  /** "ask": the engineer approves commands and edits. "skip": the agent runs without asking. */
+  permissions?: "ask" | "skip"
   createdAt: number
   updatedAt: number
   started: boolean
@@ -172,6 +174,11 @@ export interface Activity {
   files: string[]
   warnings: string[]
 }
+
+export const PERMISSIONS: { id: "ask" | "skip"; label: string }[] = [
+  { id: "ask", label: "Ask before acting" },
+  { id: "skip", label: "Skip permissions" },
+]
 
 export const MODELS: { id: string; label: string }[] = [
   { id: "default", label: "Default" },

@@ -94,6 +94,7 @@ export function startServer(opts: ServerOptions) {
       if (typeof p.title === "string" && p.title.trim()) patch.title = p.title.trim().slice(0, 80)
       if (p.mode === "design" || p.mode === "build") patch.mode = p.mode
       if (typeof p.model === "string") patch.model = p.model
+      if (p.permissions === "ask" || p.permissions === "skip") patch.permissions = p.permissions
       if (p.wrapped !== undefined) patch.wrapped = !!p.wrapped
       await hub.patchMeta(s, patch)
       return s.meta
