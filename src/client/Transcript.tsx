@@ -108,7 +108,7 @@ function RecordRow({ item }: { item: Extract<TranscriptItem, { kind: "record" }>
 function PermissionCard({ item, sessionId }: { item: Extract<TranscriptItem, { kind: "permission" }>; sessionId: string }) {
   const respond = (allow: boolean) => client.call("permission.respond", { sessionId, requestId: item.requestId, allow })
   return (
-    <div className="card perm">
+    <div className="perm-box"><div className="card perm">
       <div className="grow">
         <div className="eyebrow" style={{ marginBottom: 2 }}>Permission · {item.tool}</div>
         <code className="mono">{item.summary}</code>
@@ -121,7 +121,7 @@ function PermissionCard({ item, sessionId }: { item: Extract<TranscriptItem, { k
       ) : (
         <span className={cx("badge", item.status === "allowed" && "ok")}>{item.status}</span>
       )}
-    </div>
+    </div></div>
   )
 }
 

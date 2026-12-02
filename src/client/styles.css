@@ -157,9 +157,17 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-weight: 500; }
 .badge.ok { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .perm { display: flex; align-items: center; gap: 10px; }
+.perm-box { container-type: inline-size; }
 .perm > .grow { min-width: 0; }
-.perm code { font-family: var(--mono); font-size: 12px; background: hsl(var(--foreground) / .07); padding: 4px 8px; border-radius: 6px; display: inline-block; max-width: 100%; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.perm code { font-family: var(--mono); font-size: 12.5px; background: hsl(var(--foreground) / .07); padding: 2px 6px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; display: inline-block; vertical-align: bottom; }
 .perm .badge, .perm .btn { flex: none; }
+/* Narrow chat column: status and buttons go on top, the command wraps underneath. */
+@container (max-width: 560px) {
+  .perm { flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+  .perm > .badge, .perm > .btn { order: -1; }
+  .perm > .grow { order: 0; flex: 1 1 100%; }
+  .perm code { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; display: block; padding: 4px 8px; }
+}
 .change-card { display: flex; align-items: center; gap: 10px; border: 1px solid rgb(255 186 99 / .4); background: rgb(255 186 99 / .07); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
 
 /* ---------- composer ---------- */
