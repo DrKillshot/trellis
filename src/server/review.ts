@@ -11,6 +11,9 @@ import { projectDir, sessionDir } from "./paths"
 
 const MAX_PATCH = 400_000
 
+/** Not project source: tool folders, dependencies, build output, lock files, logs. Left out of the agent's changes. */
+export const NOT_SOURCE = [".git", ".design", ".idea", ".vscode", ".claude", ".trellis", ".gradle", "**/node_modules/**", "**/dist/**", "**/build/**", "**/target/**", "**/out/**", "**/coverage/**", "**/__pycache__/**", "**/.next/**", "**/*.lock", "**/package-lock.json", "**/bun.lockb", "**/*.log", "**/.DS_Store", "**/*.map", "**/*.min.js"]
+
 async function git(cwd: string, args: string[], env: Record<string, string> = {}): Promise<{ ok: boolean; out: string }> {
   try {
     const p = Bun.spawn(["git", "-c", "core.quotepath=off", ...args], { cwd, stdout: "pipe", stderr: "ignore", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", ...env } })
@@ -148,7 +151,7 @@ export class ReviewService {
     const from = since === "review" && st.lastReview ? st.lastReview : st.base
     const every = from ? await diffFiles(s.projectPath, from, cur) : []
     const touched = new Set(st.touched ?? [])
-    const mine = scope === "all" ? every : every.filter((f) => touched.has(f.path) || (f.oldPath ? touched.has(f.oldPath) : false))
+    const mine = scope === "all" ? every : every.filter((f) => !matchesAny(NOT_SOURCE, f.path) && (touched.has(f.path) || (f.oldPath ? touched.has(f.oldPath) : false)))
     const all = mine.filter((f) => !matchesAny(ignored, f.path))
     const others = every.length - mine.length
     // Comments always follow the whole change, even while the list shows only the latest round.

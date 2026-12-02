@@ -170,3 +170,16 @@ test("ignore hides a folder for the project; reset starts from now", async () =>
   expect((await rpc("review.get", { sessionId: sid, scope: "all" })).files).toEqual([])
   await rpc("review.ignore", { sessionId: sid, pattern: ".tool", on: false })
 })
+
+test("agent scope leaves out tool folders and lock files even if touched", async () => {
+  const pid = (globalThis as any).__rproj as string
+  const sid = (await rpc("sessions.create", { projectId: pid })).id
+  mkdirSync(join(proj, ".design"), { recursive: true })
+  writeFileSync(join(proj, ".design/o.json"), "{}\n")
+  writeFileSync(join(proj, "yarn.lock"), "x\n")
+  writeFileSync(join(proj, "src/real.ts"), "export {}\n")
+  const s = await hub.load(sid)
+  await hub.review.touch(s, [".design/o.json", "yarn.lock", "src/real.ts"])
+  const v = await rpc("review.get", { sessionId: sid })
+  expect(v.files.map((f: any) => f.path)).toEqual(["src/real.ts"])
+})
