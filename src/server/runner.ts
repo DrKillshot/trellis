@@ -110,7 +110,8 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
 
   const graph = extractGraph(s.elements)
   const context = s.elements.length ? `\n\n[Canvas right now]\n${describeGraph(graph, input.selection)}` : ""
-  const text = (input.text || "(selection only)") + context
+  const modeLine = `\n\n[Mode: ${s.meta.mode}${s.meta.mode === "build" ? " — build mode is ON now. You may edit code and run commands. Ignore any earlier statement in this conversation that code edits are off." : " — code edits are off."}]`
+  const text = (input.text || "(selection only)") + context + modeLine
   const prompt: string | AsyncIterable<SDKUserMessage> = input.imageBase64
     ? (async function* () {
         yield {

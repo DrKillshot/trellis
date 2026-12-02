@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { MODELS, PERMISSIONS } from "../shared/types"
-import { captureCanvas } from "./canvasBridge"
+import { captureCanvas, flushCanvas } from "./canvasBridge"
 import { Hammer, Lock, Send, Stop, Target, X } from "./icons"
 import { useStore } from "./store"
 import { cx, useAutoGrow } from "./util"
@@ -25,6 +25,7 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
     if (running || sending || (!text.trim() && !attached.length)) return
     setSending(true)
     try {
+      await flushCanvas()
       const png = await captureCanvas(attached.length ? attached : undefined).catch(() => null)
       await client.call("session.send", { sessionId: open.meta.id, text, selection: attached, imageBase64: attached.length ? png : null })
       setText("")
@@ -77,7 +78,7 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           </span>
           <div className="grow" />
           {open.meta.mode === "design" ? (
-            <button className="pill" disabled={running || open.transcript.length === 0} title="Take a snapshot and let the agent edit code" onClick={() => client.call("build.start", { sessionId: open.meta.id }).catch((e) => toast(e.message))}>
+            <button className="pill" disabled={running || open.transcript.length === 0} title="Take a snapshot and let the agent edit code" onClick={() => flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id })).catch((e) => toast(e.message))}>
               <Hammer /> Build from this
             </button>
           ) : (

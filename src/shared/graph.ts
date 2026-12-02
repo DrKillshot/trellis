@@ -113,7 +113,7 @@ export function describeGraph(g: Graph, selection: string[] = []): string {
   if (g.edges.length) {
     lines.push("", "Arrows:")
     for (const e of g.edges) {
-      lines.push(`- ${name.get(e.from)} → ${name.get(e.to)}${e.label ? ` (${e.label})` : ""}${e.dashed ? " · dashed" : ""}${e.proposal ? " · PROPOSAL" : ""}`)
+      lines.push(`- ${name.get(e.from)} → ${name.get(e.to)}${e.label ? ` (${e.label})` : ""} [${e.id}]${e.dashed ? " · dashed" : ""}${e.proposal ? " · PROPOSAL" : ""}`)
     }
   }
   if (g.notes.length) {

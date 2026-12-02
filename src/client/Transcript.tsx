@@ -4,6 +4,7 @@ import type { TranscriptItem } from "../shared/types"
 import { Canvas as CanvasIcon, Check, Chevron, File, Pencil, Search, Target, Terminal, X } from "./icons"
 import { Md } from "./Markdown"
 import { useStore } from "./store"
+import { flushCanvas } from "./canvasBridge"
 import { client } from "./ws"
 import { cx } from "./util"
 
@@ -72,7 +73,7 @@ function DecisionCard({ item, sessionId, busy }: { item: Extract<TranscriptItem,
       <h4>{item.question}</h4>
       <div className="options">
         {item.options.map((o) => (
-          <button key={o.key} className={cx("option", item.chosenKey === o.key && "chosen")} disabled={chosen || busy} onClick={() => client.call("decision.choose", { sessionId, itemId: item.id, key: o.key }).catch((e) => toast(e.message))}>
+          <button key={o.key} className={cx("option", item.chosenKey === o.key && "chosen")} disabled={chosen || busy} onClick={() => flushCanvas().then(() => client.call("decision.choose", { sessionId, itemId: item.id, key: o.key })).catch((e) => toast(e.message))}>
             <span className="key">{o.key}</span>
             <span>
               <div className="ot">{o.title}</div>

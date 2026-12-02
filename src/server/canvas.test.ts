@@ -130,3 +130,30 @@ test("a realistic diagram has no arrow through a box and no label on a box", () 
   const lr = labels.map((l) => ({ x: l.x, y: l.y, w: l.width, h: l.height }))
   for (let i = 0; i < lr.length; i++) for (let j = i + 1; j < lr.length; j++) expect(overlaps(lr[i]!, lr[j]!, 0)).toBe(false)
 })
+
+test("choosing an option folds its copies of existing boxes into the originals", () => {
+  const sc = new Scene([])
+  sc.draw([{ label: "API" }, { label: "TMDB" }, { label: "Redis" }], [{ from: "API", to: "TMDB" }, { from: "TMDB", to: "Redis", dashed: true }])
+  sc.proposeOptions("d1", [
+    { key: "A", title: "Decorator", nodes: [{ label: "API" }, { label: "TMDB" }, { label: "Redis" }, { label: "CachedProvider" }], edges: [{ from: "API", to: "CachedProvider" }, { from: "CachedProvider", to: "TMDB", label: "miss" }, { from: "CachedProvider", to: "Redis" }, { from: "API", to: "TMDB" }] },
+    { key: "B", title: "Inline", nodes: [{ label: "Inline cache" }], edges: [] },
+  ])
+  sc.resolveOptions("d1", "A", new Map([["B", "x"]]))
+  const g = sc.graph()
+  const count = (l: string) => g.nodes.filter((n) => n.label === l).length
+  expect([count("API"), count("TMDB"), count("Redis"), count("CachedProvider")]).toEqual([1, 1, 1, 1])
+  const name = (id: string) => g.nodes.find((n) => n.id === id)!.label
+  const edges = g.edges.map((e) => `${name(e.from)}>${name(e.to)}`).sort()
+  expect(edges).toEqual(["API>CachedProvider", "API>TMDB", "CachedProvider>Redis", "CachedProvider>TMDB", "TMDB>Redis"])
+})
+
+test("an arrow can be removed by its id or as 'A -> B'", () => {
+  const sc = new Scene([])
+  sc.draw([{ label: "A" }, { label: "B" }, { label: "C" }], [{ from: "A", to: "B" }, { from: "B", to: "C" }])
+  sc.remove("A -> B")
+  expect(sc.graph().edges.length).toBe(1)
+  expect(() => sc.remove("A → B")).toThrow()
+  sc.remove(sc.graph().edges[0]!.id)
+  expect(sc.graph().edges.length).toBe(0)
+  expect(sc.graph().nodes.length).toBe(3)
+})

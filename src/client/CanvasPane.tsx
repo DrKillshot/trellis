@@ -4,7 +4,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { mergeElements } from "../shared/merge"
 import type { El } from "../shared/types"
-import { captureCanvas, setCanvasApi } from "./canvasBridge"
+import { captureCanvas, flushCanvas, setCanvasApi, setCanvasFlusher } from "./canvasBridge"
 import { Plus, Refresh, Target } from "./icons"
 import { sceneBus, useStore } from "./store"
 import { client } from "./ws"
@@ -38,11 +38,17 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId])
 
-  const flush = useCallback(() => {
+  const flush = useCallback((): Promise<void> => {
+    clearTimeout(timer.current)
     const batch = [...dirty.current.values()]
     dirty.current.clear()
-    if (batch.length) client.call("scene.update", { sessionId, elements: batch }).catch(() => {})
+    if (!batch.length) return Promise.resolve()
+    return client.call("scene.update", { sessionId, elements: batch }).then(() => {}, () => {})
   }, [sessionId])
+  useEffect(() => {
+    setCanvasFlusher(flush)
+    return () => setCanvasFlusher(null)
+  }, [flush])
 
   // Edits from the browser go to the server, debounced.
   const onChange = useCallback(
@@ -158,7 +164,7 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
           if (kind === "optionFrame" && openDecisions.some((d) => d.id === itemId) && !running) {
             return (
               <div key={f.id} className="frame-actions" style={{ left: r.left + r.width - 92, top: r.top - 30 }}>
-                <button className="btn sm primary" onClick={() => client.call("decision.choose", { sessionId, itemId, key }).catch((e) => toast(e.message))}>Choose {key}</button>
+                <button className="btn sm primary" onClick={() => flushCanvas().then(() => client.call("decision.choose", { sessionId, itemId, key })).catch((e) => toast(e.message))}>Choose {key}</button>
               </div>
             )
           }

@@ -227,8 +227,17 @@ export class Scene {
     let label = ref
     const id = this.els.find((e) => e.id === ref && !e.isDeleted)?.id
     const targets = new Set<string>()
+    const pair = ref.split(/\s*(?:->|→)\s*/)
     if (id) targets.add(id)
-    else {
+    else if (pair.length === 2) {
+      // "A -> B" names an arrow by its two ends.
+      const from = this.resolve(pair[0]!, g)
+      const to = this.resolve(pair[1]!, g)
+      const hits = g.edges.filter((e) => e.from === from.id && e.to === to.id)
+      if (!hits.length) throw new Error(`There is no arrow from "${from.label}" to "${to.label}".`)
+      for (const h of hits) targets.add(h.id)
+      label = `${from.label} → ${to.label}`
+    } else {
       const n = this.resolve(ref, g)
       label = n.label
       targets.add(n.id)
@@ -413,10 +422,12 @@ export class Scene {
   resolveOptions(itemId: string, chosenKey: string, rejectedMeta: Map<string, string>): { snapshots: { key: string; elements: El[] }[] } {
     const frames = this.els.filter((e) => e.type === "frame" && !e.isDeleted && e.customData?.decisionItemId === itemId && e.customData?.kind === "optionFrame")
     const snapshots: { key: string; elements: El[] }[] = []
+    const before = this.graph() // the design as it stood before the chosen option joins it
     for (const f of frames) {
       const key = String(f.customData?.key)
       const inside = this.els.filter((e) => e.frameId === f.id && !e.isDeleted)
       if (key === chosenKey) {
+        this.mergeDuplicates(inside, before)
         for (const e of inside) {
           e.frameId = null
           if (e.customData?.proposal) e.customData = { ...e.customData, proposal: false }
@@ -440,7 +451,58 @@ export class Scene {
         // The rejected option leaves the canvas; its snapshot is saved so the decision record can bring it back.
       }
     }
+    // The chosen option now sits where its frame was: lay the design out again (or just re-route arrows if the user arranged it by hand).
+    if (!this.hasPinned() && !this.hasOpenFrames()) this.tidy()
+    else this.reflowAll()
     return { snapshots }
+  }
+
+  /**
+   * An option often redraws boxes that are already in the design ("Redis", "API") for context.
+   * When the option is promoted, those copies are folded into the originals and their arrows rewired,
+   * so the design never ends up with two Redis boxes or the same arrow twice.
+   */
+  private mergeDuplicates(inside: El[], before: Graph) {
+    const labelOf = (id: string) => String(inside.find((t) => t.type === "text" && t.containerId === id)?.text ?? "").replace(/\s*\n\s*/g, " ")
+    const originals = new Map(before.nodes.map((n) => [norm(n.label), n.id]))
+    const swap = new Map<string, string>() // duplicate id -> original id
+    for (const e of inside) {
+      if (e.customData?.kind !== "node") continue
+      const orig = originals.get(norm(labelOf(e.id)))
+      if (orig && orig !== e.id) swap.set(e.id, orig)
+    }
+    if (!swap.size) return
+    const seen = new Set(before.edges.map((x) => `${x.from}>${x.to}`))
+    for (const a of inside.filter((e) => e.type === "arrow")) {
+      const sb = a.startBinding as { elementId: string } | null
+      const eb = a.endBinding as { elementId: string } | null
+      if (!sb || !eb) continue
+      const from = swap.get(sb.elementId) ?? sb.elementId
+      const to = swap.get(eb.elementId) ?? eb.elementId
+      const rewired = swap.has(sb.elementId) || swap.has(eb.elementId)
+      if (from === to || (rewired && seen.has(`${from}>${to}`))) {
+        a.isDeleted = true
+        for (const t of inside) if (t.containerId === a.id) t.isDeleted = true
+        this.touch(a, ...inside.filter((t) => t.containerId === a.id))
+        continue
+      }
+      seen.add(`${from}>${to}`)
+      for (const [binding, from_id] of [[sb, from], [eb, to]] as const) {
+        if (binding.elementId !== from_id) {
+          binding.elementId = from_id
+          const box = this.byId(from_id)
+          if (box) {
+            box.boundElements = [...(box.boundElements ?? []), { id: a.id, type: "arrow" }]
+            this.touch(box)
+          }
+        }
+      }
+      this.touch(a)
+    }
+    for (const dup of swap.keys()) {
+      for (const e of inside) if (e.id === dup || e.containerId === dup) e.isDeleted = true
+      this.touch(...inside.filter((e) => e.id === dup || e.containerId === dup))
+    }
   }
 
   restoreOption(itemId: string, key: string, snapshot: El[]) {

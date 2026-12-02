@@ -85,7 +85,7 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
     },
     {
       name: "canvas_remove",
-      description: "Delete a box (and its arrows) or an arrow or a note by label or id.",
+      description: "Delete a box (and its arrows), a note, or one arrow. Use a label or id. For an arrow use its id from canvas_read, or write it as \"From -> To\" with the two box labels.",
       schema: { target: z.string() },
       run: (a) => edit((sc) => sc.remove(a.target)),
     },

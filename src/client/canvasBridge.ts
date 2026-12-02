@@ -23,3 +23,10 @@ export async function captureCanvas(ids?: string[]): Promise<string | null> {
   for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   return btoa(s)
 }
+
+/** Pending canvas edits that have not reached the server yet. The agent must see what the user just did. */
+let flusher: (() => Promise<void>) | null = null
+export const setCanvasFlusher = (f: (() => Promise<void>) | null) => {
+  flusher = f
+}
+export const flushCanvas = () => flusher?.() ?? Promise.resolve()
