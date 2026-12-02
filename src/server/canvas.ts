@@ -1,6 +1,6 @@
 import { COLOR_NAMES, PALETTE, bump, makeArrow, makeFrame, makeNode, makeNote, nodeSize, reflowArrow, type ColorName, type Shape } from "../shared/elements"
 import { extractGraph, nodeName, type GNode, type Graph } from "../shared/graph"
-import { findFreeSlot, layeredLayout, type Rect } from "../shared/layout"
+import { findFreeSlot, layeredLayout, layoutGraph, type Rect } from "../shared/layout"
 import type { El } from "../shared/types"
 
 export interface NodeIn {
@@ -164,6 +164,7 @@ export class Scene {
     const probe = this.buildBlock(fresh, edges.filter((e) => fresh.some((n) => norm(n.label) === norm(e.from)) && fresh.some((n) => norm(n.label) === norm(e.to))), { origin: { x: 0, y: 0 } }, g.nodes)
     const origin = fresh.length ? this.slotFor(probe.width, probe.height, anchor) : { x: 0, y: 0 }
     const block = this.buildBlock(fresh, edges, { origin }, g.nodes)
+    for (const s of block.shapes) s.customData = { ...(s.customData ?? {}), auto: { x: s.x, y: s.y } }
     this.add(block.created)
     const all = [...this.els]
     for (const a of block.arrows) {
@@ -171,6 +172,9 @@ export class Scene {
       const t = (a.endBinding as { elementId: string }).elementId
       this.link(a, all.find((e) => e.id === s)!, all.find((e) => e.id === t)!)
     }
+    // Re-lay the whole diagram so the new boxes sit in the right layer and no arrow crosses a box,
+    // unless the user has rearranged things by hand or options are open on the canvas.
+    if (fresh.length && !this.hasPinned() && !this.hasOpenFrames()) this.tidy()
     return { text: `Drew ${fresh.length} box${fresh.length === 1 ? "" : "es"} and ${block.arrows.length} arrow${block.arrows.length === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped} box(es) that already exist (matched by label).` : ""}` }
   }
 
@@ -185,6 +189,7 @@ export class Scene {
       this.link(made[0]!, a, b)
       n++
     }
+    if (n && !this.hasPinned() && !this.hasOpenFrames()) this.tidy()
     return `Connected ${n} arrow${n === 1 ? "" : "s"}.`
   }
 
@@ -245,16 +250,42 @@ export class Scene {
     return `Removed "${label}" and anything attached to it.`
   }
 
-  /** Re-runs the layered layout over the main graph and reflows arrows. */
+  /** True when the user has dragged a box away from where Trellis put it. */
+  private hasPinned(): boolean {
+    return this.els.some((e) => {
+      if (e.isDeleted || e.customData?.kind !== "node") return false
+      const auto = e.customData?.auto as { x: number; y: number } | undefined
+      return !!auto && (Math.abs(auto.x - e.x) > 2 || Math.abs(auto.y - e.y) > 2)
+    })
+  }
+  private hasOpenFrames(): boolean {
+    return this.els.some((e) => !e.isDeleted && e.type === "frame")
+  }
+
+  /** Lays the whole diagram out again: layers left to right, arrows that skip a layer routed around the boxes in between. */
   tidy(): string {
     const g = this.graph()
     const main = g.nodes.filter((n) => !n.proposal)
     if (!main.length) return "Nothing to arrange."
-    const pos = layeredLayout(
-      main.map((n) => ({ id: n.id, w: n.w, h: n.h })),
-      g.edges.filter((e) => !e.proposal).map((e) => ({ from: e.from, to: e.to })),
-      { direction: "LR" },
-    )
+    const labelW = (arrowId: string) => this.els.find((e) => e.containerId === arrowId && !e.isDeleted)?.width ?? 0
+    const edges = g.edges.filter((e) => !e.proposal)
+    const lnodes = main.map((n) => ({ id: n.id, w: n.w, h: n.h }))
+    const ledges = edges.map((e) => ({ from: e.from, to: e.to, labelW: labelW(e.id) }))
+    // The canvas sits in a side pane that is a little taller than wide, so pick the direction that fills it best.
+    const tryDir = (direction: "LR" | "TB") => {
+      const l = layoutGraph(lnodes, ledges, { direction, gap: 44, layerGap: 90 })
+      let w = 0
+      let h = 0
+      for (const n of main) {
+        const p = l.pos.get(n.id)!
+        w = Math.max(w, p.x + n.w)
+        h = Math.max(h, p.y + n.h)
+      }
+      return { ...l, score: Math.abs(Math.log(w / h / 0.9)) }
+    }
+    const lr = tryDir("LR")
+    const tb = tryDir("TB")
+    const { pos, routes } = tb.score < lr.score ? tb : lr
     const minX = Math.min(...main.map((n) => n.x))
     const minY = Math.min(...main.map((n) => n.y))
     for (const n of main) {
@@ -262,6 +293,7 @@ export class Scene {
       const shape = this.byId(n.id)!
       shape.x = minX + p.x
       shape.y = minY + p.y
+      shape.customData = { ...(shape.customData ?? {}), auto: { x: shape.x, y: shape.y } }
       this.touch(shape)
       const text = this.els.find((e) => e.type === "text" && e.containerId === n.id && !e.isDeleted)
       if (text) {
@@ -270,20 +302,80 @@ export class Scene {
         this.touch(text)
       }
     }
-    this.reflowAll()
-    return `Arranged ${main.length} boxes left to right.`
+    const abs = new Map<string, { x: number; y: number }[]>()
+    for (const [k, pts] of routes) abs.set(k, pts.map((p) => ({ x: p.x + minX, y: p.y + minY })))
+    this.reflowAll(abs)
+    this.clearNotes()
+    return `Arranged ${main.length} boxes.`
   }
 
-  reflowAll() {
+  /** Moves sticky notes that a re-layout left on top of a box. */
+  private clearNotes() {
+    const notes = this.els.filter((e) => !e.isDeleted && e.type === "rectangle" && e.customData?.kind === "note")
+    for (const note of notes) {
+      const others = this.occupied().filter((r) => !(r.x === note.x && r.y === note.y))
+      if (!others.some((o) => overlapsRect(o, note))) continue
+      const slot = findFreeSlot(others, note.width, note.height, { x: note.x, y: note.y + note.height + 30 }, 20)
+      const dx = slot.x - note.x
+      const dy = slot.y - note.y
+      for (const e of [note, ...this.els.filter((t) => t.containerId === note.id && !t.isDeleted)]) {
+        e.x += dx
+        e.y += dy
+        this.touch(e)
+      }
+    }
+  }
+
+  reflowAll(routes: Map<string, { x: number; y: number }[]> = new Map()) {
     for (const a of this.els) {
       if (a.type !== "arrow" || a.isDeleted) continue
-      const from = this.byId((a.startBinding as { elementId?: string } | null)?.elementId ?? "")
-      const to = this.byId((a.endBinding as { elementId?: string } | null)?.elementId ?? "")
+      const fid = (a.startBinding as { elementId?: string } | null)?.elementId ?? ""
+      const tid = (a.endBinding as { elementId?: string } | null)?.elementId ?? ""
+      const from = this.byId(fid)
+      const to = this.byId(tid)
       if (!from || !to) continue
       const label = this.els.find((e) => e.containerId === a.id && !e.isDeleted)
-      reflowArrow(a, from, to, label)
+      reflowArrow(a, from, to, label, routes.get(`${fid}>${tid}`) ?? [])
       this.touch(a)
       if (label) this.touch(label)
+    }
+    this.spreadLabels()
+  }
+
+  /** Slides arrow labels along their arrow until none sits on a box or on another label. */
+  private spreadLabels() {
+    const nodes = this.els.filter((e) => !e.isDeleted && ["rectangle", "ellipse", "diamond"].includes(e.type) && e.customData?.kind !== "note")
+    const hit = (a: El, b: { x: number; y: number; width: number; height: number }) =>
+      a.x < b.x + b.width + 4 && b.x < a.x + a.width + 4 && a.y < b.y + b.height + 2 && b.y < a.y + a.height + 2
+    const placed: El[] = []
+    for (const arrow of this.els) {
+      if (arrow.type !== "arrow" || arrow.isDeleted) continue
+      const label = this.els.find((e) => e.containerId === arrow.id && !e.isDeleted)
+      if (!label) continue
+      const pts = (arrow.points as number[][]).map((p) => ({ x: arrow.x + p[0]!, y: arrow.y + p[1]! }))
+      let bi = 0
+      let best = 0
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.y - pts[i]!.y)
+        if (d > best) (best = d, (bi = i))
+      }
+      const a = pts[bi]!
+      const b = pts[bi + 1]!
+      let chosen: { x: number; y: number } | null = null
+      for (const f of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) {
+        const x = a.x + (b.x - a.x) * f - label.width / 2
+        const y = a.y + (b.y - a.y) * f - label.height / 2
+        const probe = { x, y, width: label.width, height: label.height } as El
+        const ends = [(arrow.startBinding as { elementId?: string } | null)?.elementId, (arrow.endBinding as { elementId?: string } | null)?.elementId]
+        if (!nodes.some((n) => hit(probe, n)) && !placed.some((p) => hit(probe, p))) {
+          chosen = { x, y }
+          break
+        }
+        void ends
+      }
+      if (chosen) (label.x = chosen.x, (label.y = chosen.y))
+      placed.push(label)
+      this.touch(label)
     }
   }
 
@@ -374,5 +466,7 @@ export class Scene {
     }
   }
 }
+
+const overlapsRect = (r: Rect, e: El) => r.x < e.x + e.width && e.x < r.x + r.w && r.y < e.y + e.height && e.y < r.y + r.h
 
 export { nodeName }

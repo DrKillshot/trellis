@@ -17,7 +17,7 @@ test("draw places boxes without overlap and connects to existing ones", () => {
   expect(g.edges.length).toBe(3)
   const q = g.nodes.find((n) => n.label === "Queue")!
   const w = g.nodes.find((n) => n.label === "Worker")!
-  expect(w.x).toBeGreaterThan(q.x) // placed beside the box it hangs off
+  expect(w.x > q.x || w.y > q.y).toBe(true) // placed after the box it hangs off
 })
 
 test("drawing an existing label again is skipped", () => {
@@ -71,7 +71,9 @@ test("tidy keeps arrows attached", () => {
   sc.tidy()
   const arrow = sc.els.find((e) => e.type === "arrow")!
   const a = sc.els.find((e) => e.id === (arrow.startBinding as any).elementId)!
-  expect(Math.abs(arrow.x - (a.x + a.width))).toBeLessThan(30)
+  const dx = Math.max(a.x - arrow.x, 0, arrow.x - (a.x + a.width))
+  const dy = Math.max(a.y - arrow.y, 0, arrow.y - (a.y + a.height))
+  expect(Math.hypot(dx, dy)).toBeLessThan(8) // starts on the box edge, wherever the layout put it
 })
 
 test("changed files map onto linked boxes", () => {
@@ -80,4 +82,51 @@ test("changed files map onto linked boxes", () => {
   const r = mapToNodes(["src/api/routes.ts", "README.md"], sc.graph())
   expect(r.total).toBe(2)
   expect(r.byNode.map((n) => n.label)).toEqual(["API"])
+})
+
+// ---- the diagram from the bug report: arrows must not cross boxes, labels must not sit on boxes
+function segHitsRect(a: [number, number], b: [number, number], r: { x: number; y: number; w: number; h: number }) {
+  const shrink = 2
+  const x0 = r.x + shrink, x1 = r.x + r.w - shrink, y0 = r.y + shrink, y1 = r.y + r.h - shrink
+  const steps = 60
+  for (let i = 0; i <= steps; i++) {
+    const x = a[0] + ((b[0] - a[0]) * i) / steps
+    const y = a[1] + ((b[1] - a[1]) * i) / steps
+    if (x > x0 && x < x1 && y > y0 && y < y1) return true
+  }
+  return false
+}
+
+test("a realistic diagram has no arrow through a box and no label on a box", () => {
+  const sc = new Scene([])
+  const names = ["Web UI", "Go CLI", "REST controllers", "AddContent", "Read releases", "MineBlock (PoW)", "EvaluateStatus", "Queue listener", "Hourly cron", "Redis mining queue", "MongoDB blocks", "Status store"]
+  sc.draw(names.map((label) => ({ label })), [
+    { from: "Web UI", to: "REST controllers" },
+    { from: "Go CLI", to: "REST controllers" },
+    { from: "REST controllers", to: "AddContent", label: "signed content" },
+    { from: "REST controllers", to: "Read releases", label: "GET blocks, pending, status" },
+    { from: "AddContent", to: "Redis mining queue", label: "if signature valid" },
+    { from: "Queue listener", to: "MineBlock (PoW)", label: "content" },
+    { from: "Redis mining queue", to: "Queue listener", label: "blocking pop" },
+    { from: "MineBlock (PoW)", to: "MongoDB blocks", label: "append block" },
+    { from: "Hourly cron", to: "EvaluateStatus" },
+    { from: "EvaluateStatus", to: "Status store", label: "valid or not" },
+    { from: "EvaluateStatus", to: "MongoDB blocks", label: "reads" },
+    { from: "Read releases", to: "MongoDB blocks" },
+    { from: "Read releases", to: "Status store" },
+  ])
+  const g = sc.graph()
+  const boxes = g.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h }))
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlaps(boxes[i]!, boxes[j]!, 0)).toBe(false)
+  for (const a of sc.els.filter((e) => e.type === "arrow" && !e.isDeleted)) {
+    const pts = (a.points as number[][]).map((p) => [a.x + p[0]!, a.y + p[1]!] as [number, number])
+    const from = (a.startBinding as any).elementId
+    const to = (a.endBinding as any).elementId
+    for (let k = 0; k < pts.length - 1; k++) for (const b of boxes) if (b.id !== from && b.id !== to) expect(segHitsRect(pts[k]!, pts[k + 1]!, b)).toBe(false)
+    const label = sc.els.find((e) => e.containerId === a.id)
+    if (label) for (const b of boxes) expect(overlaps({ x: label.x, y: label.y, w: label.width, h: label.height }, b, 0)).toBe(false)
+  }
+  const labels = sc.els.filter((e) => e.type === "text" && e.containerId && sc.els.find((a) => a.id === e.containerId)?.type === "arrow")
+  const lr = labels.map((l) => ({ x: l.x, y: l.y, w: l.width, h: l.height }))
+  for (let i = 0; i < lr.length; i++) for (let j = i + 1; j < lr.length; j++) expect(overlaps(lr[i]!, lr[j]!, 0)).toBe(false)
 })

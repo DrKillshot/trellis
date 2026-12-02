@@ -235,7 +235,29 @@ export function edgePoint(r: { x: number; y: number; width: number; height: numb
   return { x: cx + dx * t, y: cy + dy * t }
 }
 
+/** Start, relative points and label position for an arrow from one box to another, optionally through waypoints. */
+export function arrowGeometry(from: El, to: El, via: Pt[] = []) {
+  const fc = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  const tc = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
+  const s = edgePoint(from, via[0] ?? tc)
+  const e = edgePoint(to, via[via.length - 1] ?? fc)
+  const abs = [s, ...via, e]
+  const points = abs.map((p) => [p.x - s.x, p.y - s.y])
+  const xs = abs.map((p) => p.x)
+  const ys = abs.map((p) => p.y)
+  // label on the middle of the longest segment
+  let best = 0
+  let bi = 0
+  for (let i = 0; i < abs.length - 1; i++) {
+    const d = Math.hypot(abs[i + 1]!.x - abs[i]!.x, abs[i + 1]!.y - abs[i]!.y)
+    if (d > best) (best = d, (bi = i))
+  }
+  const mid = { x: (abs[bi]!.x + abs[bi + 1]!.x) / 2, y: (abs[bi]!.y + abs[bi + 1]!.y) / 2 }
+  return { s, points, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), mid }
+}
+
 export interface ArrowOpts {
+  via?: Pt[]
   label?: string
   dashed?: boolean
   proposal?: boolean
@@ -244,29 +266,23 @@ export interface ArrowOpts {
 
 /** Returns [arrow, labelText?]. The caller adds the arrow's id to both boxes' boundElements. */
 export function makeArrow(from: El, to: El, opts: ArrowOpts = {}): El[] {
-  const fc = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
-  const tc = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
-  const s = edgePoint(from, tc)
-  const e = edgePoint(to, fc)
+  const g = arrowGeometry(from, to, opts.via)
   const id = newId("a")
   const labelId = opts.label ? newId("t") : null
   const arrow = base("arrow", {
     id,
-    x: s.x,
-    y: s.y,
-    width: Math.abs(e.x - s.x),
-    height: Math.abs(e.y - s.y),
-    points: [
-      [0, 0],
-      [e.x - s.x, e.y - s.y],
-    ],
+    x: g.s.x,
+    y: g.s.y,
+    width: g.width,
+    height: g.height,
+    points: g.points,
     startBinding: { elementId: from.id, focus: 0, gap: 4 },
     endBinding: { elementId: to.id, focus: 0, gap: 4 },
     startArrowhead: null,
     endArrowhead: "arrow",
     elbowed: false,
     lastCommittedPoint: null,
-    roundness: { type: 2 },
+    roundness: opts.via?.length ? null : { type: 2 },
     strokeStyle: opts.dashed ? "dashed" : "solid",
     strokeColor: opts.proposal ? PROPOSAL_STROKE : "#1e1e1e",
     opacity: opts.proposal ? 75 : 100,
@@ -276,16 +292,17 @@ export function makeArrow(from: El, to: El, opts: ArrowOpts = {}): El[] {
   })
   const out = [arrow]
   if (labelId && opts.label) {
-    const t = measureText(opts.label, 16)
+    const wrapped = wrapText(opts.label, 18)
+    const t = measureText(wrapped, 16)
     out.push(
       base("text", {
         id: labelId,
-        x: (s.x + e.x) / 2 - t.w / 2,
-        y: (s.y + e.y) / 2 - t.h / 2,
+        x: g.mid.x - t.w / 2,
+        y: g.mid.y - t.h / 2,
         width: t.w,
         height: t.h,
-        text: opts.label,
-        originalText: opts.label,
+        text: wrapped,
+        originalText: wrapped,
         fontSize: 16,
         fontFamily: FONT_FAMILY,
         textAlign: "center",
@@ -301,22 +318,17 @@ export function makeArrow(from: El, to: El, opts: ArrowOpts = {}): El[] {
 }
 
 /** Recompute an arrow's geometry after the boxes it joins have moved. */
-export function reflowArrow(arrow: El, from: El, to: El, label?: El): void {
-  const fc = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
-  const tc = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
-  const s = edgePoint(from, tc)
-  const e = edgePoint(to, fc)
-  arrow.x = s.x
-  arrow.y = s.y
-  arrow.width = Math.abs(e.x - s.x)
-  arrow.height = Math.abs(e.y - s.y)
-  arrow.points = [
-    [0, 0],
-    [e.x - s.x, e.y - s.y],
-  ]
+export function reflowArrow(arrow: El, from: El, to: El, label?: El, via: Pt[] = []): void {
+  const g = arrowGeometry(from, to, via)
+  arrow.x = g.s.x
+  arrow.y = g.s.y
+  arrow.width = g.width
+  arrow.height = g.height
+  arrow.points = g.points
+  arrow.roundness = via.length ? null : { type: 2 }
   if (label) {
-    label.x = (s.x + e.x) / 2 - label.width / 2
-    label.y = (s.y + e.y) / 2 - label.height / 2
+    label.x = g.mid.x - label.width / 2
+    label.y = g.mid.y - label.height / 2
   }
 }
 

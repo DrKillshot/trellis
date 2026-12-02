@@ -43,24 +43,22 @@ function ToolRow({ t }: { t: Tool }) {
   )
 }
 
-function Run({ tools, live }: { tools: Tool[]; live: boolean }) {
+function Run({ tools }: { tools: Tool[] }) {
   const running = tools.some((t) => t.status === "running")
   const [open, setOpen] = useState(false)
   const end = Math.max(...tools.map((t) => t.endedAt ?? t.at))
+  const current = tools.filter((t) => t.status === "running").at(-1)
   const label = running ? "Working…" : `Worked for ${formatDuration(end - tools[0]!.at)}`
-  const show = open || (live && running)
-  // Canvas work is the point of the product, so it is never hidden behind the fold.
-  const canvasOnly = tools.filter((t) => t.canvas)
+  // Collapsed by default: the steps are there if you want them, but the chat stays readable.
   return (
-    <div className={cx("fold", show && "open")}>
+    <div className={cx("fold", open && "open")}>
       <button className="fold-head" onClick={() => setOpen(!open)}>
-        {label} <Chevron />
+        {running && <span className="spin" />}
+        {label}
+        {running && current && !open && <span className="muted" style={{ opacity: 0.7 }}>· {current.label}</span>}
+        <Chevron />
       </button>
-      {show ? (
-        <div className="fold-body">{tools.map((t) => <ToolRow key={t.id} t={t} />)}</div>
-      ) : canvasOnly.length ? (
-        <div className="fold-body">{canvasOnly.map((t) => <ToolRow key={t.id} t={t} />)}</div>
-      ) : null}
+      {open && <div className="fold-body">{tools.map((t) => <ToolRow key={t.id} t={t} />)}</div>}
     </div>
   )
 }
@@ -147,8 +145,8 @@ export function Transcript() {
             Select boxes and press <span className="kbd">Add to message</span> to point at things.
           </div>
         )}
-        {blocks.map((b, i) => {
-          if (b.type === "run") return <Run key={b.tools[0]!.id} tools={b.tools} live={i === blocks.length - 1} />
+        {blocks.map((b) => {
+          if (b.type === "run") return <Run key={b.tools[0]!.id} tools={b.tools} />
           const it = b.item
           switch (it.kind) {
             case "user": {

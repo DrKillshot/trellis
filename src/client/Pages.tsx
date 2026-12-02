@@ -164,6 +164,7 @@ export function WrapUp({ projectId, sessionId }: { projectId: string; sessionId:
   const open = useStore((s) => s.open)
   const project = useStore((s) => s.projects.find((p) => p.id === projectId))
   const openSession = useStore((s) => s.openSession)
+  const connected = useStore((s) => s.connected)
   const toast = useStore((s) => s.toast)
   const [data, setData] = useState<{ markdown: string; parts: any; nodes: number } | null>(null)
   const [tab, setTab] = useState<"preview" | "markdown">("preview")
@@ -171,8 +172,8 @@ export function WrapUp({ projectId, sessionId }: { projectId: string; sessionId:
   const [ctxDirty, setCtxDirty] = useState(false)
 
   useEffect(() => {
-    if (open?.meta.id !== sessionId) void openSession(sessionId)
-  }, [sessionId, open?.meta.id, openSession])
+    if (connected && open?.meta.id !== sessionId) void openSession(sessionId)
+  }, [sessionId, open?.meta.id, openSession, connected])
   useEffect(() => {
     if (open?.meta.id !== sessionId) return
     client.call("wrapup.get", { sessionId }).then((d) => {

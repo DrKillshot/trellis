@@ -30,14 +30,16 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
 
   // Always reload on entry: the copy in memory can be older than what the server has (canvas edits, agent drawing).
   const [fresh, setFresh] = useState<string | null>(null)
+  const connected = useStore((s) => s.connected)
   useEffect(() => {
+    if (!connected) return
     let live = true
     setFresh(null)
     void openSession(sessionId).then(() => live && setFresh(sessionId))
     return () => {
       live = false
     }
-  }, [sessionId, openSession])
+  }, [sessionId, openSession, connected])
 
   // Look for code changes when the window regains focus.
   useEffect(() => {
