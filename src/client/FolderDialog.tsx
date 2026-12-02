@@ -37,7 +37,8 @@ export function FolderDialog() {
   const [list, setList] = useState<Listing | null>(null)
   const [hidden, setHidden] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
-  const close = () => useStore.setState({ folderDialog: false })
+  const pick = useStore((s) => s.folderPick)
+  const close = () => useStore.setState({ folderDialog: false, folderPick: null })
   const load = (path?: string) =>
     client.call<Listing>("fs.list", { path, showHidden: hidden }).then((l) => {
       setList(l)
@@ -61,7 +62,7 @@ export function FolderDialog() {
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="dialog" style={{ width: "min(640px, 100%)" }}>
         <div className="dialog-head">
-          <h3 className="grow">Open a folder</h3>
+          <h3 className="grow">{pick ? "Choose a location" : "Open a folder"}</h3>
           <button className="icon-btn" onClick={close}><X /></button>
         </div>
         <div className="fp-path">
@@ -90,7 +91,14 @@ export function FolderDialog() {
             <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Show hidden
           </label>
           <span className="muted mono" style={{ fontSize: 12, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{target}</span>
-          <button className="btn primary" disabled={!target} onClick={() => target && addAndGo(target).then(close).catch((e) => useStore.getState().toast(e.message))}>Open</button>
+          <button className="btn primary" disabled={!target} onClick={() => {
+            if (!target) return
+            if (pick) {
+              pick(target)
+              return close()
+            }
+            addAndGo(target).then(close).catch((e) => useStore.getState().toast(e.message))
+          }}>{pick ? "Choose" : "Open"}</button>
         </div>
       </div>
     </div>

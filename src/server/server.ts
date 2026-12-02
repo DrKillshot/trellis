@@ -6,6 +6,7 @@ import type { ServerWebSocket } from "bun"
 import { existsSync as exists, readdirSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { listCommands } from "./commands"
+import { checkNew, createProjectFolder } from "./newproject"
 import { dirname, resolve as resolvePath } from "node:path"
 
 /** The native folder picker (Finder on macOS). Returns null if the user cancels; undefined if unsupported here. */
@@ -76,6 +77,11 @@ export function startServer(opts: ServerOptions) {
       const abs = resolvePath(String(p.path))
       if (!exists(abs) || !statSync(abs).isDirectory()) throw new Error("That folder does not exist")
       return addProject(abs)
+    },
+    "projects.checkNew": (p) => checkNew(String(p.name ?? ""), typeof p.base === "string" ? p.base : undefined),
+    "projects.create": async (p) => {
+      const path = await createProjectFolder(String(p.name ?? ""), typeof p.base === "string" ? p.base : undefined, p.git !== false)
+      return addProject(path)
     },
     "fs.pick": async () => {
       const picked = await nativePick()

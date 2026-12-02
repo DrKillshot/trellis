@@ -28,6 +28,9 @@ interface State {
   attached: string[]
   reviewing: string | null
   folderDialog: boolean
+  /** When set, the folder dialog hands the chosen path to this instead of opening it as a project. */
+  folderPick: ((path: string) => void) | null
+  newProjectDialog: boolean
   sidebarOpen: boolean
   toggleSidebar: () => void
   review: ReviewView | null
@@ -65,6 +68,8 @@ export const useStore = create<State>((set, get) => ({
   attached: [],
   reviewing: null,
   folderDialog: false,
+  folderPick: null,
+  newProjectDialog: false,
   sidebarOpen: (() => { try { return localStorage.getItem("trellis.sidebar") !== "closed" } catch { return true } })(),
   toggleSidebar: () => {
     const open = !get().sidebarOpen

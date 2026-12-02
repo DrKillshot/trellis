@@ -82,7 +82,8 @@ export function Sidebar({ route }: { route: Route }) {
               </button>
             ))}
             <div className="pop-sep" />
-            <button className="pop-item" onClick={() => { setMenu(false); void openFolder() }}><Plus /> Open folder…</button>
+            <button className="pop-item" onClick={() => { setMenu(false); useStore.setState({ newProjectDialog: true }) }}><Plus /> New project…</button>
+            <button className="pop-item" onClick={() => { setMenu(false); void openFolder() }}><Folder /> Open folder…</button>
             <a className="pop-item" href={href.home()} onClick={() => setMenu(false)}>All projects</a>
           </div>
         )}

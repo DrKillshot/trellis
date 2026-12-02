@@ -4,7 +4,7 @@ import type { Decision } from "../shared/types"
 import { MODELS } from "../shared/types"
 import { Md } from "./Markdown"
 import { openFolder } from "./FolderDialog"
-import { Download, Copy, Folder, Logo, Refresh } from "./icons"
+import { Download, Copy, Folder, Logo, Plus, Refresh } from "./icons"
 import { go, href } from "./router"
 import { useStore } from "./store"
 import { cx, download, slug } from "./util"
@@ -37,7 +37,8 @@ export function Home() {
             ))}
             {!projects.length && <div className="muted" style={{ padding: 12 }}>Nothing found yet. Add a folder below.</div>}
           </div>
-          <div style={{ marginTop: 20 }}>
+          <div style={{ marginTop: 20, display: "flex", gap: 8 }}>
+            <button className="btn" onClick={() => useStore.setState({ newProjectDialog: true })}><Plus /> New project…</button>
             <button className="btn" onClick={() => void openFolder()}><Folder /> Open folder…</button>
           </div>
         </div>
