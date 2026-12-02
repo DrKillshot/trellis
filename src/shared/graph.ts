@@ -55,6 +55,7 @@ export function extractGraph(elements: El[]): Graph {
     if (inOptionFrame(e)) continue
     if (SHAPES.has(e.type)) {
       const proposal = e.customData?.proposal === true
+      if (e.customData?.kind === "rejectedOption") continue
       if (e.customData?.kind === "note") {
         notes.push({ id: e.id, text: textOf.get(e.id) ?? "", proposal })
         continue

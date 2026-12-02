@@ -89,7 +89,7 @@ export class Scene {
     opts: { proposal?: boolean; frameId?: string | null; origin: { x: number; y: number } },
     existing: GNode[],
   ): { created: El[]; shapes: El[]; arrows: El[]; width: number; height: number } {
-    const lay = nodes.map((n, i) => ({ id: `new${i}`, ...nodeSize(n.label) }))
+    const lay = nodes.map((n, i) => ({ id: `new${i}`, ...nodeSize(n.label, n.shape) }))
     const idx = (ref: string) => nodes.findIndex((n) => norm(n.label) === norm(ref))
     const inner = edges
       .map((e) => ({ from: idx(e.from), to: idx(e.to) }))
@@ -206,7 +206,7 @@ export class Scene {
     if (patch.dashed !== undefined) shape.strokeStyle = patch.dashed ? "dashed" : "solid"
     if (patch.paths) shape.customData = { ...(shape.customData ?? {}), paths: patch.paths }
     if (patch.label && text) {
-      const sz = nodeSize(patch.label)
+      const sz = nodeSize(patch.label, shape.type as Shape)
       text.text = patch.label
       text.originalText = patch.label
       shape.width = Math.max(shape.width, sz.w)
@@ -346,13 +346,10 @@ export class Scene {
         f.isDeleted = true
         this.touch(f)
         const reason = rejectedMeta.get(key)
-        const stub = makeFrame(`${key} · ${String(f.customData?.title)} (not chosen)`, f.x, f.y, Math.min(f.width, 300), 44, {
-          kind: "rejectedOption",
-          reason: reason ?? "",
-          decisionItemId: itemId,
-          key,
-        })
-        this.add([stub])
+        const [stub, stubText] = makeNode({ label: `${key} · ${String(f.customData?.title)} (not chosen)`, x: f.x, y: f.y, dashed: true })
+        stub!.customData = { kind: "rejectedOption", decisionItemId: itemId, key, reason: reason ?? "" }
+        stub!.opacity = 60
+        this.add([stub!, stubText!])
       }
     }
     return { snapshots }
@@ -363,6 +360,10 @@ export class Scene {
       if (!e.isDeleted && e.customData?.kind === "rejectedOption" && e.customData.decisionItemId === itemId && e.customData.key === key) {
         e.isDeleted = true
         this.touch(e)
+        for (const t of this.els) if (t.containerId === e.id && !t.isDeleted) {
+          t.isDeleted = true
+          this.touch(t)
+        }
       }
     }
     for (const e of snapshot) {

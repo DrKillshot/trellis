@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { FolderDialog } from "./FolderDialog"
 import { Decisions, Home, ProjectHome, Settings, WrapUp } from "./Pages"
 import { SessionView } from "./SessionView"
 import { Sidebar } from "./Sidebar"
@@ -21,6 +22,7 @@ export function App() {
       {route.page === "wrapup" && <WrapUp projectId={route.projectId} sessionId={route.sessionId} />}
       {route.page === "decisions" && <Decisions projectId={route.projectId} />}
       {route.page === "settings" && <Settings />}
+      <FolderDialog />
       <div className="toasts">{toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}</div>
     </div>
   )

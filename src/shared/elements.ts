@@ -50,7 +50,7 @@ function base(type: string, over: Partial<El> & Record<string, unknown>): El {
     fillStyle: "solid",
     strokeWidth: 2,
     strokeStyle: "solid",
-    roughness: 1,
+    roughness: 0,
     opacity: 100,
     groupIds: [],
     frameId: null,
@@ -71,7 +71,7 @@ function base(type: string, over: Partial<El> & Record<string, unknown>): El {
 export function measureText(text: string, fontSize: number): { w: number; h: number } {
   const lines = text.split("\n")
   const longest = Math.max(1, ...lines.map((l) => l.length))
-  return { w: Math.ceil(longest * fontSize * 0.58), h: Math.ceil(lines.length * fontSize * LINE_HEIGHT) }
+  return { w: Math.ceil(longest * fontSize * 0.66), h: Math.ceil(lines.length * fontSize * LINE_HEIGHT) }
 }
 
 export function wrapText(text: string, maxChars: number): string {
@@ -104,14 +104,18 @@ export interface NodeSpec {
   frameId?: string | null
 }
 
-export function nodeSize(label: string): { w: number; h: number } {
+export function nodeSize(label: string, shape: Shape = "rectangle"): { w: number; h: number } {
   const t = measureText(label, 20)
-  return { w: Math.max(120, t.w + 44), h: Math.max(56, t.h + 30) }
+  const w = Math.max(120, t.w + 56)
+  const h = Math.max(56, t.h + 30)
+  if (shape === "ellipse") return { w: Math.round(w * 1.3), h: Math.round(h * 1.25) }
+  if (shape === "diamond") return { w: Math.round(w * 1.7), h: Math.round(h * 1.7) }
+  return { w, h }
 }
 
 /** A box with its label. Returns [shape, text]. */
 export function makeNode(spec: NodeSpec): El[] {
-  const { w, h } = nodeSize(spec.label)
+  const { w, h } = nodeSize(spec.label, spec.shape)
   const shapeId = spec.id ?? newId("n")
   const textId = newId("t")
   const t = measureText(spec.label, 20)
@@ -158,10 +162,10 @@ export function makeNode(spec: NodeSpec): El[] {
 }
 
 export function makeNote(text: string, x: number, y: number, opts: { proposal?: boolean; frameId?: string | null } = {}): El[] {
-  const wrapped = wrapText(text, 18)
+  const wrapped = wrapText(text, 22)
   const t = measureText(wrapped, 18)
-  const w = Math.max(150, t.w + 28)
-  const h = t.h + 28
+  const w = Math.max(160, t.w + 40)
+  const h = t.h + 36
   const id = newId("note")
   const textId = newId("t")
   const rect = base("rectangle", {
@@ -170,7 +174,6 @@ export function makeNote(text: string, x: number, y: number, opts: { proposal?: 
     y,
     width: w,
     height: h,
-    angle: 0.03,
     backgroundColor: PALETTE.yellow,
     strokeColor: opts.proposal ? PROPOSAL_STROKE : "#e0c85a",
     strokeStyle: opts.proposal ? "dashed" : "solid",
@@ -186,7 +189,6 @@ export function makeNote(text: string, x: number, y: number, opts: { proposal?: 
     y: y + (h - t.h) / 2,
     width: t.w,
     height: t.h,
-    angle: 0.03,
     text: wrapped,
     originalText: wrapped,
     fontSize: 18,

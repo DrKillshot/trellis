@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react"
 import { relativeTime } from "../shared/time"
 import type { Decision } from "../shared/types"
 import { MODELS } from "../shared/types"
-import { Composer } from "./Composer"
-import { Doc, Download, Copy, Logo, Refresh } from "./icons"
+import { Md } from "./Markdown"
+import { openFolder } from "./FolderDialog"
+import { Download, Copy, Folder, Logo, Refresh } from "./icons"
 import { go, href } from "./router"
 import { useStore } from "./store"
 import { cx, download, slug } from "./util"
@@ -16,8 +17,6 @@ function Top({ children }: { children: React.ReactNode }) {
 export function Home() {
   const projects = useStore((s) => s.projects)
   const sessions = useStore((s) => s.sessions)
-  const toast = useStore((s) => s.toast)
-  const [path, setPath] = useState("")
   return (
     <div className="main">
       <Top><b>Trellis</b></Top>
@@ -38,10 +37,8 @@ export function Home() {
             ))}
             {!projects.length && <div className="muted" style={{ padding: 12 }}>Nothing found yet. Add a folder below.</div>}
           </div>
-          <div className="section-title">Add a folder</div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input className="input mono" placeholder="/path/to/repo" value={path} onChange={(e) => setPath(e.target.value)} />
-            <button className="btn" disabled={!path.trim()} onClick={() => client.call("projects.add", { path: path.trim() }).then(() => { setPath(""); return useStore.getState().loadProjects() }).catch((e) => toast(e.message))}>Add</button>
+          <div style={{ marginTop: 20 }}>
+            <button className="btn" onClick={() => void openFolder()}><Folder /> Open folder…</button>
           </div>
         </div>
       </div>
@@ -163,78 +160,6 @@ export function Decisions({ projectId }: { projectId: string }) {
   )
 }
 
-function Md({ text }: { text: string }) {
-  const [svgs, setSvgs] = useState<Record<number, string>>({})
-  const blocks = useMemo(() => parseMd(text), [text])
-  useEffect(() => {
-    let cancelled = false
-    const charts = blocks.filter((b) => b.t === "mermaid")
-    if (!charts.length) return
-    void import("mermaid").then(async ({ default: mermaid }) => {
-      mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" })
-      const out: Record<number, string> = {}
-      for (const [i, b] of blocks.entries()) {
-        if (b.t !== "mermaid") continue
-        try {
-          out[i] = (await mermaid.render(`m${Date.now()}_${i}`, b.text)).svg
-        } catch {
-          /* show source */
-        }
-      }
-      if (!cancelled) setSvgs(out)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [blocks])
-  const inline = (s: string) => s.split(/(`[^`]+`|\*\*[^*]+\*\*|(?<![\w])_[^_]+_(?![\w]))/g).map((p, i) => (p.length > 2 && p.startsWith("_") && p.endsWith("_") ? <i key={i}>{p.slice(1, -1)}</i> : p.startsWith("`") ? <code key={i} className="mono">{p.slice(1, -1)}</code> : p.startsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : p))
-  return (
-    <>
-      {blocks.map((b, i) => {
-        switch (b.t) {
-          case "h1": return <h1 key={i}>{b.text}</h1>
-          case "h2": return <h2 key={i}>{b.text}</h2>
-          case "p": return <p key={i}>{inline(b.text)}</p>
-          case "ul": return <ul key={i}>{b.items.map((it, k) => <li key={k}>{inline(it)}</li>)}</ul>
-          case "table": return (
-            <table key={i} className="dtable"><thead><tr>{b.head.map((h, k) => <th key={k}>{h}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>)}</tbody></table>
-          )
-          case "mermaid": return svgs[i] ? <div key={i} className="mermaid-img" dangerouslySetInnerHTML={{ __html: svgs[i]! }} /> : <pre key={i}>{b.text}</pre>
-          case "code": return <pre key={i}>{b.text}</pre>
-        }
-      })}
-    </>
-  )
-}
-
-type MdBlock = { t: "h1" | "h2" | "p" | "mermaid" | "code"; text: string } | { t: "ul"; items: string[] } | { t: "table"; head: string[]; rows: string[][] }
-function parseMd(src: string): MdBlock[] {
-  const out: MdBlock[] = []
-  const lines = src.split("\n")
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i]!
-    if (l.startsWith("```")) {
-      const lang = l.slice(3).trim()
-      const buf: string[] = []
-      while (++i < lines.length && !lines[i]!.startsWith("```")) buf.push(lines[i]!)
-      out.push({ t: lang === "mermaid" ? "mermaid" : "code", text: buf.join("\n") })
-    } else if (l.startsWith("# ")) out.push({ t: "h1", text: l.slice(2) })
-    else if (l.startsWith("## ")) out.push({ t: "h2", text: l.slice(3) })
-    else if (/^[-*] /.test(l)) {
-      const items = [l.slice(2)]
-      while (/^[-*] /.test(lines[i + 1] ?? "")) items.push(lines[++i]!.slice(2))
-      out.push({ t: "ul", items })
-    } else if (l.startsWith("|")) {
-      const rows: string[][] = []
-      const cells = (s: string) => s.replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"))
-      while (i < lines.length && lines[i]!.startsWith("|")) rows.push(cells(lines[i++]!))
-      i--
-      out.push({ t: "table", head: rows[0] ?? [], rows: rows.slice(2) })
-    } else if (l.trim()) out.push({ t: "p", text: l })
-  }
-  return out
-}
-
 export function WrapUp({ projectId, sessionId }: { projectId: string; sessionId: string }) {
   const open = useStore((s) => s.open)
   const project = useStore((s) => s.projects.find((p) => p.id === projectId))
@@ -276,7 +201,7 @@ export function WrapUp({ projectId, sessionId }: { projectId: string; sessionId:
             <button className="btn sm primary" onClick={() => download(`${slug(open?.meta.title ?? "design")}.md`, md)}><Download /> Export .md</button>
           </div>
           <div className="wrap-grid">
-            <div className="doc">{tab === "preview" ? <Md text={md} /> : <textarea className="textarea mdsrc" readOnly value={md} />}</div>
+            <div className="doc">{tab === "preview" ? <Md text={md} className="md" /> : <textarea className="textarea mdsrc" readOnly value={md} />}</div>
             <dl className="props">
               <div><dt>Project</dt><dd>{project?.name}</dd></div>
               <div><dt>Session</dt><dd>{open?.meta.title}</dd></div>

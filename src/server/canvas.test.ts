@@ -58,7 +58,8 @@ test("options: frames, choose, rejected fold, restore", () => {
   expect(sc.graph().nodes.map((n) => n.label).sort()).toEqual(["Dead letters", "Worker"])
   expect(snapshots.length).toBe(1)
   const stub = sc.els.find((e) => !e.isDeleted && e.customData?.kind === "rejectedOption")!
-  expect(stub.name).toContain("not chosen")
+  expect(sc.els.find((e) => e.containerId === stub.id)!.text).toContain("not chosen")
+  expect(sc.graph().nodes.some((n) => n.label.includes("not chosen"))).toBe(false)
   sc.restoreOption("item1", "B", snapshots[0]!.elements)
   expect(sc.els.some((e) => !e.isDeleted && e.customData?.kind === "rejectedOption")).toBe(false)
   expect(sc.els.some((e) => !e.isDeleted && e.type === "frame" && e.customData?.kind === "optionFrame")).toBe(true)

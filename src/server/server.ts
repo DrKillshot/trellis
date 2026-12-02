@@ -3,6 +3,34 @@ import { join, normalize } from "node:path"
 import { Hub } from "./hub"
 import { addProject, getProject } from "./projects"
 import type { ServerWebSocket } from "bun"
+import { existsSync as exists, readdirSync, statSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname, resolve as resolvePath } from "node:path"
+
+/** The native folder picker (Finder on macOS). Returns null if the user cancels; undefined if unsupported here. */
+async function nativePick(): Promise<string | null | undefined> {
+  if (process.platform !== "darwin") return undefined
+  const p = Bun.spawn(["osascript", "-e", 'POSIX path of (choose folder with prompt "Choose a project folder for Trellis")'], { stdout: "pipe", stderr: "ignore" })
+  const out = (await new Response(p.stdout).text()).trim()
+  return (await p.exited) === 0 && out ? out.replace(/\/$/, "") || "/" : null
+}
+
+function listDirs(path: string | undefined, showHidden: boolean) {
+  const dir = resolvePath(path || homedir())
+  const dirs: { name: string; path: string; isRepo: boolean }[] = []
+  for (const name of readdirSync(dir)) {
+    if (!showHidden && name.startsWith(".")) continue
+    const full = join(dir, name)
+    try {
+      if (!statSync(full).isDirectory()) continue
+      dirs.push({ name, path: full, isRepo: exists(join(full, ".git")) })
+    } catch {
+      /* unreadable */
+    }
+  }
+  dirs.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+  return { path: dir, parent: dirname(dir) === dir ? null : dirname(dir), home: homedir(), isRepo: exists(join(dir, ".git")), dirs }
+}
 
 interface Rpc {
   id?: number
@@ -43,7 +71,16 @@ export function startServer(opts: ServerOptions) {
 
   const handlers: Record<string, (p: any) => Promise<unknown> | unknown> = {
     "projects.list": () => hub.projects(),
-    "projects.add": async (p) => addProject(String(p.path)),
+    "projects.add": async (p) => {
+      const abs = resolvePath(String(p.path))
+      if (!exists(abs) || !statSync(abs).isDirectory()) throw new Error("That folder does not exist")
+      return addProject(abs)
+    },
+    "fs.pick": async () => {
+      const picked = await nativePick()
+      return picked === undefined ? { supported: false } : { supported: true, path: picked }
+    },
+    "fs.list": (p) => listDirs(p.path, !!p.showHidden),
     "sessions.list": (p) => hub.listSessions(p.projectId),
     "sessions.create": (p) => hub.createSession(p.projectId, p),
     "sessions.open": async (p) => {

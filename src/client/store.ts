@@ -25,6 +25,9 @@ interface State {
   toasts: Toast[]
   // composer state shared between canvas and chat
   attached: string[]
+  reviewing: string | null
+  folderDialog: boolean
+  currentProject: string | null
   loadProjects: () => Promise<void>
   loadSessions: (projectId: string) => Promise<void>
   openSession: (sessionId: string) => Promise<void>
@@ -48,6 +51,9 @@ export const useStore = create<State>((set, get) => ({
   settings: { model: "default" },
   toasts: [],
   attached: [],
+  reviewing: null,
+  folderDialog: false,
+  currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),
   async loadProjects() {
     const [projects, settings] = await Promise.all([client.call<ProjectInfo[]>("projects.list"), client.call<Settings>("settings.get")])
     set({ projects, settings })
@@ -58,7 +64,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: { ...s.sessions, [projectId]: list } }))
   },
   async openSession(sessionId) {
-    set({ openLoading: true, changes: null, attached: [], activity: { nodeIds: [], files: [], warnings: [] } })
+    set({ openLoading: true, changes: null, attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
     try {
       const data = await client.call<OpenSession>("sessions.open", { sessionId })
       set({ open: data, openLoading: false })
@@ -122,6 +128,7 @@ client.onEvent((event, data) => {
     case "item": {
       if (st.open?.meta.id !== data.sessionId) break
       const item = data.item as TranscriptItem
+      if (item.kind === "record" && item.status === "draft" && !st.open?.transcript.some((x) => x.id === item.id)) useStore.setState({ reviewing: item.id })
       useStore.setState((s) => {
         if (!s.open) return s
         const i = s.open.transcript.findIndex((x) => x.id === item.id)
@@ -147,3 +154,12 @@ client.onEvent((event, data) => {
 })
 
 export type { Decision }
+
+export function rememberProject(id: string) {
+  useStore.setState({ currentProject: id })
+  try {
+    localStorage.setItem("trellis.project", id)
+  } catch {
+    /* private mode */
+  }
+}

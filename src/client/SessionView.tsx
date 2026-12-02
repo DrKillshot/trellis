@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { client } from "./ws"
 import { Composer } from "./Composer"
+import { RecordDialog } from "./RecordDialog"
 import { Doc, Layout } from "./icons"
 import { go, href } from "./router"
 import { useStore } from "./store"
@@ -101,6 +102,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
           </>
         )}
       </div>
+      <RecordDialog sessionId={sessionId} />
     </div>
   )
 }

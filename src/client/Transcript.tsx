@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { formatDuration } from "../shared/time"
-import type { RecordFields, TranscriptItem } from "../shared/types"
+import type { TranscriptItem } from "../shared/types"
 import { Canvas as CanvasIcon, Check, Chevron, File, Pencil, Search, Target, Terminal, X } from "./icons"
+import { Md } from "./Markdown"
 import { useStore } from "./store"
 import { client } from "./ws"
 import { cx } from "./util"
@@ -87,46 +88,14 @@ function DecisionCard({ item, sessionId, busy }: { item: Extract<TranscriptItem,
   )
 }
 
-function RecordCard({ item, sessionId }: { item: Extract<TranscriptItem, { kind: "record" }>; sessionId: string }) {
-  const toast = useStore((s) => s.toast)
-  const [title, setTitle] = useState(item.title)
-  const [f, setF] = useState<RecordFields>(item.fields)
-  const [dirty, setDirty] = useState(false)
-  const saved = item.status === "saved" && !dirty
-  const set = (patch: Partial<RecordFields>) => {
-    setF({ ...f, ...patch })
-    setDirty(true)
-  }
+function RecordRow({ item }: { item: Extract<TranscriptItem, { kind: "record" }> }) {
   return (
-    <div className="card">
-      <div className="eyebrow">
-        Decision record {item.savedId ? <span className="badge ok">{item.savedId}</span> : <span className="badge">draft</span>}
+    <div className="rec-row">
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="eyebrow" style={{ marginBottom: 0 }}>Decision record {item.savedId ? <span className="badge ok">{item.savedId}</span> : <span className="badge">draft</span>}</div>
+        <div style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.title}</div>
       </div>
-      <input className="input" style={{ fontWeight: 600 }} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true) }} />
-      <div className="field">
-        <label>Chosen: {item.chosen.key} · {item.chosen.title}. Why</label>
-        <textarea className="textarea" value={f.why} onChange={(e) => set({ why: e.target.value })} />
-      </div>
-      {f.rejected.map((r, i) => (
-        <div key={r.key} className="field">
-          <label>Not chosen: {r.key} · {r.title}</label>
-          <textarea className="textarea" value={r.reason} onChange={(e) => set({ rejected: f.rejected.map((x, k) => (k === i ? { ...x, reason: e.target.value } : x)) })} />
-        </div>
-      ))}
-      <div className="field">
-        <label>Revisit if</label>
-        <input className="input" value={f.revisitIf} onChange={(e) => set({ revisitIf: e.target.value })} />
-      </div>
-      <div className="field">
-        <label>Rules (one per line)</label>
-        <textarea className="textarea" value={f.rules.join("\n")} onChange={(e) => set({ rules: e.target.value.split("\n").map((l) => l.trim()).filter(Boolean) })} />
-      </div>
-      <div className="row-actions">
-        {saved && <span className="muted" style={{ fontSize: 12.5 }}>Saved to the project decision log</span>}
-        <button className="btn primary sm" disabled={saved} onClick={() => client.call("record.save", { sessionId, itemId: item.id, fields: f, title }).then(() => setDirty(false)).catch((e) => toast(e.message))}>
-          {item.savedId ? "Update" : "Save to decision log"}
-        </button>
-      </div>
+      <button className="btn sm" onClick={() => useStore.setState({ reviewing: item.id })}>{item.status === "saved" ? "View" : "Review"}</button>
     </div>
   )
 }
@@ -194,13 +163,13 @@ export function Transcript() {
               )
             }
             case "assistant":
-              return <div key={it.id} className="msg-assistant">{it.text}</div>
+              return <div key={it.id} className="msg-assistant"><Md text={it.text} /></div>
             case "note":
               return <div key={it.id} className={cx("note-row", it.tone)}>{it.text}</div>
             case "decision":
               return <DecisionCard key={it.id} item={it} sessionId={open.meta.id} busy={running} />
             case "record":
-              return <RecordCard key={it.id} item={it} sessionId={open.meta.id} />
+              return <RecordRow key={it.id} item={it} />
             case "permission":
               return <PermissionCard key={it.id} item={it} sessionId={open.meta.id} />
             default:

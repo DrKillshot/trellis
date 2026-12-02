@@ -159,13 +159,6 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
               </div>
             )
           }
-          if (kind === "rejectedOption") {
-            return (
-              <div key={f.id} className="frame-actions" style={{ left: r.left + Math.min(r.width, 360 * view.zoom) - 74, top: r.top + 8 }}>
-                <button className="btn sm" onClick={() => client.call("option.restore", { sessionId, itemId, key }).catch((e) => toast(e.message))}>Restore</button>
-              </div>
-            )
-          }
           return null
         })}
       </div>
