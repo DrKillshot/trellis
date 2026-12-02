@@ -69,9 +69,11 @@ test("review flow: diff, comments, send, reply, drift, viewed", async () => {
   // Nothing changed yet; the user's own staged index must stay untouched by snapshots.
   writeFileSync(join(proj, "notes.txt"), "mine\n")
   sh(["git", "add", "notes.txt"])
-  let v = await rpc("review.get", { sessionId: sid })
+  let v = await rpc("review.get", { sessionId: sid, scope: "all" })
   expect(v.git).toBe(true)
   expect(v.files.map((f: any) => f.path)).toEqual(["notes.txt"]) // new since session start
+  v = await rpc("review.get", { sessionId: sid })
+  expect([v.files.length, v.others]).toEqual([0, 1]) // not the agent's work
 
   // Building starts a fresh baseline; the fake agent then writes a file.
   await rpc("build.start", { sessionId: sid })
@@ -120,7 +122,7 @@ test("review flow: diff, comments, send, reply, drift, viewed", async () => {
 
   // Round two: only what changed since the review.
   writeFileSync(join(proj, "src/other.ts"), "export {}\n")
-  const r2 = await rpc("review.get", { sessionId: sid, since: "review" })
+  const r2 = await rpc("review.get", { sessionId: sid, since: "review", scope: "all" })
   expect(r2.files.map((f: any) => f.path)).toEqual(["src/other.ts"])
 
   // A follow-up goes back to pending; deleting the code makes the comment outdated.
@@ -158,13 +160,13 @@ test("ignore hides a folder for the project; reset starts from now", async () =>
   mkdirSync(join(proj, ".tool/x"), { recursive: true })
   writeFileSync(join(proj, ".tool/x/a.json"), "{}\n")
   writeFileSync(join(proj, "keep.ts"), "export {}\n")
-  let v = await rpc("review.get", { sessionId: sid })
+  let v = await rpc("review.get", { sessionId: sid, scope: "all" })
   expect(v.files.map((f: any) => f.path).sort()).toEqual([".tool/x/a.json", "keep.ts"])
   await rpc("review.ignore", { sessionId: sid, pattern: ".tool", on: true })
-  v = await rpc("review.get", { sessionId: sid })
+  v = await rpc("review.get", { sessionId: sid, scope: "all" })
   expect(v.files.map((f: any) => f.path)).toEqual(["keep.ts"])
   expect([v.hidden, v.ignored]).toEqual([1, [".tool"]])
   await rpc("review.reset", { sessionId: sid })
-  expect((await rpc("review.get", { sessionId: sid })).files).toEqual([])
+  expect((await rpc("review.get", { sessionId: sid, scope: "all" })).files).toEqual([])
   await rpc("review.ignore", { sessionId: sid, pattern: ".tool", on: false })
 })

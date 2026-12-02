@@ -44,8 +44,13 @@ export async function snapshotTree(cwd: string): Promise<string | null> {
   }
 }
 
+export async function changedNames(cwd: string, from: string, to: string): Promise<string[]> {
+  const r = await git(cwd, ["diff", "--name-only", "--relative", from, to, "--", "."])
+  return r.ok ? r.out.split("\n").filter(Boolean) : []
+}
+
 export async function diffFiles(cwd: string, from: string, to: string): Promise<DiffFile[]> {
-  const r = await git(cwd, ["diff", "--no-color", "--no-ext-diff", "-M", "--unified=3", from, to, "--", "."])
+  const r = await git(cwd, ["diff", "--no-color", "--no-ext-diff", "--relative", "-M", "--unified=3", from, to, "--", "."])
   if (!r.ok) return []
   // Split per file so one huge file cannot flood the browser.
   const parts = r.out.split(/^(?=diff --git )/m).filter(Boolean)
@@ -65,6 +70,8 @@ interface ReviewState {
   comments: ReviewComment[]
   /** path -> fingerprint of the diff when it was marked viewed. A new edit un-views the file. */
   viewed: Record<string, string>
+  /** Files the agent itself changed (Edit/Write, or a command that changed the tree). The rest of the disk is not its work. */
+  touched?: string[]
 }
 
 const sig = (f: DiffFile) => Bun.hash(JSON.stringify([f.status, f.oldPath, f.hunks])).toString(36)
@@ -112,6 +119,17 @@ export class ReviewService {
   async initBase(s: SessionState) {
     await writeJson(this.file(s), { base: await snapshotTree(s.projectPath), lastReview: null, comments: [], viewed: {} } satisfies ReviewState)
   }
+  /** Remember files the agent changed. */
+  async touch(s: SessionState, files: string[]) {
+    if (!files.length) return
+    const st = await this.state(s)
+    const set = new Set(st.touched ?? [])
+    const before = set.size
+    for (const f of files) set.add(f.replace(/\\/g, "/").replace(/^\.\//, ""))
+    if (set.size === before) return
+    st.touched = [...set]
+    await this.save(s, st)
+  }
   /** Tell open Changes tabs that files may have moved. */
   dirty(s: SessionState) {
     this.hub.emit("review", { sessionId: s.meta.id })
@@ -120,16 +138,19 @@ export class ReviewService {
     return (await this.state(s)).comments.filter((c) => c.status === "pending").length
   }
 
-  async get(sessionId: string, since: "all" | "review" = "all"): Promise<ReviewView> {
+  async get(sessionId: string, since: "all" | "review" = "all", scope: "agent" | "all" = "agent"): Promise<ReviewView> {
     const s = await this.hub.load(sessionId)
     const st = await this.state(s)
     const cur = await snapshotTree(s.projectPath)
     const ignored = await readJson<string[]>(this.ignoreFile(s), [])
-    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0, ignored, hidden: 0 }
+    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0, ignored, hidden: 0, scope, others: 0 }
     if (!cur) return empty
     const from = since === "review" && st.lastReview ? st.lastReview : st.base
     const every = from ? await diffFiles(s.projectPath, from, cur) : []
-    const all = every.filter((f) => !matchesAny(ignored, f.path))
+    const touched = new Set(st.touched ?? [])
+    const mine = scope === "all" ? every : every.filter((f) => touched.has(f.path) || (f.oldPath ? touched.has(f.oldPath) : false))
+    const all = mine.filter((f) => !matchesAny(ignored, f.path))
+    const others = every.length - mine.length
     // Comments always follow the whole change, even while the list shows only the latest round.
     const whole = since === "all" || !st.base ? all : await diffFiles(s.projectPath, st.base, cur)
     const nodes = extractGraph(s.elements).nodes
@@ -149,7 +170,7 @@ export class ReviewService {
       }
     }
     if (moved) await writeJson(this.file(s), st)
-    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: st.comments, pending: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: every.length - all.length }
+    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: st.comments, pending: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: mine.length - all.length, scope, others }
   }
 
   async addComment(sessionId: string, p: { file: string; line: number; side: "new" | "old"; text: string; decisionId?: string }) {

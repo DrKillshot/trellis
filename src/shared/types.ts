@@ -227,4 +227,7 @@ export interface ReviewView {
   /** Folders the engineer chose to hide, and how many changed files that hides. */
   ignored: string[]
   hidden: number
+  scope: "agent" | "all"
+  /** Changed files on disk that the agent did not touch (not listed in the agent scope). */
+  others: number
 }

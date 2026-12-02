@@ -30,6 +30,8 @@ interface State {
   folderDialog: boolean
   review: ReviewView | null
   reviewSince: "all" | "review"
+  reviewScope: "agent" | "all"
+  setReviewScope: (scope: "agent" | "all") => void
   loadReview: (since?: "all" | "review") => Promise<void>
   currentProject: string | null
   loadProjects: () => Promise<void>
@@ -65,6 +67,11 @@ export const useStore = create<State>((set, get) => ({
   folderDialog: false,
   review: null,
   reviewSince: "all",
+  reviewScope: "agent",
+  setReviewScope(scope) {
+    set({ reviewScope: scope })
+    void get().loadReview()
+  },
   currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),
   async loadProjects() {
     const [projects, settings] = await Promise.all([client.call<ProjectInfo[]>("projects.list"), client.call<Settings>("settings.get")])
@@ -93,7 +100,7 @@ export const useStore = create<State>((set, get) => ({
     const want = since ?? get().reviewSince
     if (since) set({ reviewSince: since })
     try {
-      const r = await client.call<ReviewView>("review.get", { sessionId: open.meta.id, since: want })
+      const r = await client.call<ReviewView>("review.get", { sessionId: open.meta.id, since: want, scope: get().reviewScope })
       if (get().open?.meta.id === open.meta.id && get().reviewSince === want) set({ review: r })
     } catch {
       /* not connected */

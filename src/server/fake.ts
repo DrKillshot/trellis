@@ -38,6 +38,7 @@ export const fakeRunner: Runner = async (hub: Hub, s: SessionState, input) => {
     const file = join(s.projectPath, "src/worker/retry.ts")
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, 'export const MAX_TRIES = 3\n\nexport async function withRetry<T>(job: () => Promise<T>): Promise<T> {\n  let last: unknown\n  for (let i = 0; i < MAX_TRIES; i++) {\n    try {\n      return await job()\n    } catch (err) {\n      last = err\n    }\n  }\n  throw last\n}\n')
+    await hub.review.touch(s, ["src/worker/retry.ts"])
     hub.review.dirty(s)
     await say("Started with the worker: added `src/worker/retry.ts`. Review it in the Changes tab when you like.")
     return

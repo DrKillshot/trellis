@@ -136,7 +136,7 @@ export function startServer(opts: ServerOptions) {
       void hub.send(p.sessionId, { text: "The design is approved. Build it from the canvas and the decisions. Start with the first box and keep edits focused.", shown: "Build from this design", selection: [] }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
     },
-    "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all"),
+    "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all", p.scope === "all" ? "all" : "agent"),
     "review.add": (p) => hub.review.addComment(p.sessionId, p),
     "review.edit": (p) => hub.review.editComment(p.sessionId, p.id, p),
     "review.delete": (p) => hub.review.deleteComment(p.sessionId, p.id),

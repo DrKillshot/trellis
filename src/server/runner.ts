@@ -7,6 +7,7 @@ import type { Hub, Runner, SessionState } from "./hub"
 import { systemPrompt } from "./prompt"
 import { buildTools } from "./tools"
 import { getProject } from "./projects"
+import { changedNames, snapshotTree } from "./review"
 
 const READ_ONLY = new Set(["Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite", "NotebookRead", "Task", "ToolSearch"])
 const WRITES = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"])
@@ -141,6 +142,8 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
   })
 
   const tools = new Map<string, string>() // tool_use id -> name
+  const files = new Map<string, string>() // tool_use id -> file it edits
+  const bashBefore = new Map<string, Promise<string | null>>() // tool_use id -> tree before the command
   let activityTimer: Timer | undefined
   for await (const msg of stream) {
     if (msg.type === "assistant") {
@@ -153,6 +156,8 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
           tools.set(b.id, b.name)
           const d = describeTool(b.name, b.input ?? {}, s.projectPath)
           await hub.putItem(s, { kind: "tool", id: b.id, at: Date.now(), name: b.name, status: "running", ...d })
+          if (WRITES.has(b.name) && d.file) files.set(b.id, d.file)
+          if (b.name === "Bash") bashBefore.set(b.id, snapshotTree(s.projectPath))
           if (WRITES.has(b.name) && d.file) {
             const nodes = extractGraph(s.elements).nodes.filter((n) => n.paths.length && matchesAny(n.paths, d.file!))
             clearTimeout(activityTimer)
@@ -168,6 +173,13 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
             const cur = s.transcript.find((i) => i.id === b.tool_use_id)
             if (cur && cur.kind === "tool") {
               await hub.putItem(s, { ...cur, status: b.is_error ? "error" : "done", endedAt: Date.now(), detail: cur.detail ?? (b.is_error ? short(resultText(b.content), 300) : undefined) })
+            }
+            if (files.has(b.tool_use_id)) await hub.review.touch(s, [files.get(b.tool_use_id)!])
+            if (bashBefore.has(b.tool_use_id)) {
+              const before = await bashBefore.get(b.tool_use_id)!
+              const after = before ? await snapshotTree(s.projectPath) : null
+              if (before && after && before !== after) await hub.review.touch(s, await changedNames(s.projectPath, before, after))
+              bashBefore.delete(b.tool_use_id)
             }
             if (WRITES.has(tools.get(b.tool_use_id)!) || tools.get(b.tool_use_id) === "Bash") hub.review.dirty(s)
             if (WRITES.has(tools.get(b.tool_use_id)!)) {
