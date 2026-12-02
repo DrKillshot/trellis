@@ -1,10 +1,12 @@
-import { useState } from "react"
-import { MODELS, PERMISSIONS } from "../shared/types"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { MODELS, PERMISSIONS, type SlashCommandInfo } from "../shared/types"
 import { captureCanvas, flushCanvas } from "./canvasBridge"
 import { Hammer, Lock, Send, Stop, Target, X } from "./icons"
 import { useStore } from "./store"
 import { cx, useAutoGrow } from "./util"
 import { client } from "./ws"
+
+const LOCAL: SlashCommandInfo[] = [{ name: "build", description: "Approve the design and let the agent write the code", argumentHint: "", builtin: true }]
 
 export function Composer({ placeholder, onSent }: { placeholder?: string; onSent?: () => void }) {
   const open = useStore((s) => s.open)!
@@ -14,6 +16,37 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
   const [text, setText] = useState("")
   const [sending, setSending] = useState(false)
   const ref = useAutoGrow(text)
+  const [cmds, setCmds] = useState<SlashCommandInfo[]>(LOCAL)
+  const [pick, setPick] = useState(0)
+  const [closed, setClosed] = useState("")
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let live = true
+    setCmds(LOCAL)
+    client
+      .call<SlashCommandInfo[]>("commands.list", { sessionId: open.meta.id })
+      .then((l) => live && setCmds([...LOCAL, ...l.filter((c) => !LOCAL.some((x) => x.name === c.name))]))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [open.meta.id])
+  const query = /^\/([^\s]*)$/.exec(text)?.[1]
+  const matches = useMemo(() => {
+    if (query === undefined) return []
+    const q = query.toLowerCase()
+    const score = (c: SlashCommandInfo) => (c.name.toLowerCase().startsWith(q) ? 0 : c.name.toLowerCase().includes(q) ? 1 : c.description.toLowerCase().includes(q) ? 2 : 9)
+    return cmds.filter((c) => score(c) < 9).sort((a, b) => score(a) - score(b))
+  }, [cmds, query])
+  const menuOpen = matches.length > 0 && closed !== text
+  useEffect(() => setPick(0), [query])
+  useEffect(() => {
+    menuRef.current?.querySelector<HTMLElement>(".slash-item.on")?.scrollIntoView({ block: "nearest" })
+  }, [pick, menuOpen])
+  const complete = (c: SlashCommandInfo) => {
+    setText(`/${c.name} `)
+    ref.current?.focus()
+  }
   const running = open.meta.status === "running"
   const waiting = open.meta.status === "waiting"
   const labelOf = (id: string) => {
@@ -23,6 +56,12 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
 
   async function send() {
     if (running || sending || (!text.trim() && !attached.length)) return
+    if (text.trim() === "/build") {
+      if (open.meta.mode === "build") return toast("Already in build mode")
+      setText("")
+      await flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id })).catch((e) => toast(e.message))
+      return
+    }
     setSending(true)
     try {
       await flushCanvas()
@@ -40,6 +79,17 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
 
   return (
     <div className="composer-wrap">
+      {menuOpen && (
+        <div className="slash-menu" ref={menuRef} role="listbox">
+          {matches.map((c, i) => (
+            <button key={c.name} role="option" aria-selected={i === pick} className={cx("slash-item", i === pick && "on")} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); complete(c) }}>
+              <span className="slash-name">/{c.name}{c.argumentHint ? <span className="slash-arg"> {c.argumentHint}</span> : null}</span>
+              <span className="slash-desc">{c.description}</span>
+              {!c.builtin && <span className="tag">skill</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="composer">
         {attached.length > 0 && (
           <div className="attach">
@@ -58,6 +108,24 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           placeholder={placeholder ?? (waiting ? "Pick an option above, or say something else…" : "Message Trellis…")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            if (menuOpen) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault()
+                setPick((p) => (p + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length)
+                return
+              }
+              if (e.key === "Escape") {
+                e.preventDefault()
+                setClosed(text)
+                return
+              }
+              const c = matches[pick]!
+              if ((e.key === "Tab" || e.key === "Enter") && !e.shiftKey && !e.nativeEvent.isComposing && !(e.key === "Enter" && text === `/${c.name}` && !c.argumentHint)) {
+                e.preventDefault()
+                complete(c)
+                return
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void send()

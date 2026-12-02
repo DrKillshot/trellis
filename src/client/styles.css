@@ -171,7 +171,13 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .change-card { display: flex; align-items: center; gap: 10px; border: 1px solid rgb(255 186 99 / .4); background: rgb(255 186 99 / .07); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
 
 /* ---------- composer ---------- */
-.composer-wrap { padding: 0 20px 16px; flex: none; }
+.composer-wrap { padding: 0 20px 16px; flex: none; position: relative; }
+.slash-menu { position: absolute; left: 20px; right: 20px; bottom: calc(100% - 8px); max-width: 840px; margin: 0 auto; max-height: 320px; overflow-y: auto; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 14px; padding: 6px; box-shadow: 0 10px 32px rgb(0 0 0 / .4); z-index: 40; }
+.slash-item { display: flex; align-items: baseline; gap: 12px; width: 100%; text-align: left; padding: 7px 10px; border-radius: 9px; }
+.slash-item.on { background: hsl(var(--secondary)); }
+.slash-name { font-family: var(--mono); font-size: 13px; flex: none; min-width: 120px; }
+.slash-arg { color: hsl(var(--muted-foreground)); }
+.slash-desc { color: hsl(var(--muted-foreground)); font-size: 12.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer { max-width: 840px; margin: 0 auto; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 24px; padding: 10px 12px 10px 16px; box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
 .composer:focus-within { border-color: hsl(var(--foreground) / .28); }
 .composer textarea { width: 100%; border: 0; background: transparent; outline: none; resize: none; max-height: 220px; line-height: 1.5; padding: 4px 0; display: block; }

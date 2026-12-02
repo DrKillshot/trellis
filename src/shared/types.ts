@@ -90,6 +90,13 @@ export interface ConsideredOption {
   cons: string[]
 }
 
+export interface SlashCommandInfo {
+  name: string
+  description: string
+  argumentHint: string
+  builtin?: boolean
+}
+
 export type TranscriptItem =
   | { kind: "user"; id: string; at: number; text: string; selection?: string[]; hasImage?: boolean }
   | { kind: "assistant"; id: string; at: number; text: string }

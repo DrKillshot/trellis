@@ -5,6 +5,7 @@ import { addProject, getProject } from "./projects"
 import type { ServerWebSocket } from "bun"
 import { existsSync as exists, readdirSync, statSync } from "node:fs"
 import { homedir } from "node:os"
+import { listCommands } from "./commands"
 import { dirname, resolve as resolvePath } from "node:path"
 
 /** The native folder picker (Finder on macOS). Returns null if the user cancels; undefined if unsupported here. */
@@ -105,6 +106,10 @@ export function startServer(opts: ServerOptions) {
       return true
     },
     "session.stop": (p) => hub.stop(p.sessionId),
+    "commands.list": async (p) => {
+      const s = await hub.load(p.sessionId)
+      return listCommands(s.projectPath, !!p.force)
+    },
     "scene.update": (p) => hub.clientScene(p.sessionId, p.elements ?? []),
     "decision.choose": (p) => {
       void hub.chooseOption(p.sessionId, p.itemId, p.key).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))

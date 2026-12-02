@@ -23,6 +23,10 @@ export const fakeRunner: Runner = async (hub: Hub, s: SessionState, input) => {
   const text = input.text.toLowerCase()
   const graph = hub.scene(s).graph()
 
+  if (/^\/usage\b/.test(input.text)) {
+    await say("Estimated cost:        $0.0412\nUsage:                 18204 input, 1320 output")
+    return
+  }
   if (input.text.startsWith("Code review from the engineer")) {
     const ids = [...input.text.matchAll(/\[(c_[a-z0-9]+)\]/g)].map((m) => m[1]!)
     await say(`Going through ${ids.length} comment${ids.length === 1 ? "" : "s"}.`)
