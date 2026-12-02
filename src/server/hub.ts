@@ -8,6 +8,7 @@ import { mergeElements } from "../shared/merge"
 import { Scene } from "./canvas"
 import { changedSince, mapToNodes, snapshot } from "./changes"
 import { projectDir, sessionDir, trellisHome } from "./paths"
+import { ReviewService } from "./review"
 import { getProject, listProjects, touchProject } from "./projects"
 import { KeyedQueue, appendLine, readJson, readLines, removeDir, writeJson, writeText } from "./store"
 
@@ -21,6 +22,8 @@ export interface SessionState {
   selection: string[]
   abort?: AbortController
   permissionWaiters: Map<string, (allow: boolean) => void>
+  /** A message waiting for the agent to finish its current run. */
+  queued?: SendInput
 }
 
 export interface SendInput {
@@ -43,6 +46,7 @@ export class Hub {
   private saveTimers = new Map<string, Timer>()
   private bridgeWaiters = new Map<string, (png: string | null) => void>()
   hasClients = () => true
+  review = new ReviewService(this)
 
   // ---------- storage ----------
   async init() {
@@ -105,6 +109,7 @@ export class Hub {
     this.index.set(meta.id, projectId)
     await this.saveMeta(s)
     await this.saveScene(s)
+    await this.review.initBase(s).catch(() => {})
     await touchProject(projectId)
     this.emit("session.meta", meta)
     return meta
@@ -263,7 +268,18 @@ export class Hub {
     } finally {
       s.abort = undefined
       this.emit("activity", { sessionId, nodeIds: [], files: [], warnings: [] })
+      this.review.dirty(s)
     }
+    const next = s.queued
+    s.queued = undefined
+    if (next) void this.send(sessionId, next).catch((err: Error) => this.emit("error", { sessionId, message: err.message }))
+  }
+  /** Send now, or as soon as the agent is done with what it is doing. */
+  async sendWhenIdle(sessionId: string, input: SendInput) {
+    const s = await this.load(sessionId)
+    if (s.meta.status !== "running") return this.send(sessionId, input)
+    s.queued = s.queued ? { ...input, text: s.queued.text + "\n\n" + input.text, shown: (s.queued.shown ?? s.queued.text) + "\n\n" + (input.shown ?? input.text) } : input
+    await this.note(s, "Your review is queued. The agent will get it as soon as it finishes what it is doing.")
   }
   private async settle(s: SessionState, status: SessionMeta["status"]) {
     const open = s.transcript.some((i) => (i.kind === "decision" && i.status === "open") || (i.kind === "permission" && i.status === "pending"))

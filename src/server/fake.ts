@@ -23,6 +23,25 @@ export const fakeRunner: Runner = async (hub: Hub, s: SessionState, input) => {
   const text = input.text.toLowerCase()
   const graph = hub.scene(s).graph()
 
+  if (input.text.startsWith("Code review from the engineer")) {
+    const ids = [...input.text.matchAll(/\[(c_[a-z0-9]+)\]/g)].map((m) => m[1]!)
+    await say(`Going through ${ids.length} comment${ids.length === 1 ? "" : "s"}.`)
+    for (const [i, id] of ids.entries()) {
+      const fix = i % 2 === 0
+      await call("review_reply", { comment_id: id, reply: fix ? "Good catch. I changed it and kept the rest as it was." : "I kept this on purpose: the retry has to stay in the worker. Say if you still want it moved.", addressed: fix }, "Replied to a review comment")
+    }
+    return
+  }
+  if (input.text.startsWith("The design is approved")) {
+    const { mkdir, writeFile } = await import("node:fs/promises")
+    const { join, dirname } = await import("node:path")
+    const file = join(s.projectPath, "src/worker/retry.ts")
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, 'export const MAX_TRIES = 3\n\nexport async function withRetry<T>(job: () => Promise<T>): Promise<T> {\n  let last: unknown\n  for (let i = 0; i < MAX_TRIES; i++) {\n    try {\n      return await job()\n    } catch (err) {\n      last = err\n    }\n  }\n  throw last\n}\n')
+    hub.review.dirty(s)
+    await say("Started with the worker: added `src/worker/retry.ts`. Review it in the Changes tab when you like.")
+    return
+  }
   const chosen = input.text.match(/^I choose option (\w+)/)
   const decisionId = input.text.match(/decision_id "([^"]+)"/)?.[1]
   if (chosen && decisionId) {

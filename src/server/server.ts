@@ -129,11 +129,19 @@ export function startServer(opts: ServerOptions) {
     "build.start": async (p) => {
       const s = await hub.load(p.sessionId)
       await hub.markChecked(s)
+      await hub.review.resetBase(s)
       await hub.patchMeta(s, { mode: "build" })
       await hub.note(s, "Snapshot taken. Build mode is on: the agent can edit code now.", "success")
       void hub.send(p.sessionId, { text: "The design is approved. Build it from the canvas and the decisions. Start with the first box and keep edits focused.", shown: "Build from this design", selection: [] }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
     },
+    "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all"),
+    "review.add": (p) => hub.review.addComment(p.sessionId, p),
+    "review.edit": (p) => hub.review.editComment(p.sessionId, p.id, p),
+    "review.delete": (p) => hub.review.deleteComment(p.sessionId, p.id),
+    "review.reply": (p) => hub.review.replyComment(p.sessionId, p.id, String(p.text ?? "")),
+    "review.viewed": (p) => hub.review.setViewed(p.sessionId, String(p.path), !!p.viewed),
+    "review.send": (p) => hub.review.send(p.sessionId, typeof p.note === "string" ? p.note : undefined),
     "settings.get": () => hub.settings(),
     "settings.set": (p) => hub.setSettings(p),
     "project.info": async (p) => getProject(p.projectId),

@@ -18,6 +18,9 @@ When there is a real choice with trade-offs, do not decide for the engineer. Cal
 ## Summary
 Call update_summary when the design takes shape or changes: context (2 to 4 sentences), rules the implementation must follow, and open questions. The engineer exports it as markdown at the end.
 
+## Code review
+The engineer reviews your code changes in Trellis and sends comments in batches. A message starting "Code review from the engineer" lists them, each with an id, a file and line, and sometimes a related decision. Deal with every comment, then call review_reply once per comment id: addressed=true if you changed the code, addressed=false if it is a question or you disagree (say why briefly). A comment that cites a decision means the code should follow that decision or the decision should be questioned out loud.
+
 ${
   mode === "design"
     ? `## Mode: design

@@ -167,6 +167,12 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
       },
     },
     {
+      name: "review_reply",
+      description: "Answer one code-review comment from the engineer. Call it once for every comment id in a review, after you have dealt with it. addressed=true means you changed the code; false means you are explaining or disagreeing.",
+      schema: { comment_id: z.string(), reply: z.string().min(1).describe("One or two plain sentences: what you changed, or why not"), addressed: z.boolean() },
+      run: async (a) => ((await hub.review.agentReply(s, a.comment_id, a.reply, a.addressed)) ? { text: "Reply recorded." } : { text: `Error: no comment with id ${a.comment_id}.` }),
+    },
+    {
       name: "update_summary",
       description: "Keep the session summary current: the context in 2 to 4 sentences, standing rules, and open questions. Update it whenever the design meaningfully changes. The user can export it as markdown.",
       schema: { context: z.string().optional(), rules: z.array(z.string()).optional(), open_questions: z.array(z.string()).optional() },

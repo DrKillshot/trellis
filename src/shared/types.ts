@@ -1,3 +1,4 @@
+import type { DiffFile } from "./diffparse"
 // Domain types shared by the server and the client. No Bun/node imports here.
 
 export type SessionStatus = "idle" | "running" | "waiting" | "done" | "failed"
@@ -178,3 +179,42 @@ export const MODELS: { id: string; label: string }[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5" },
 ]
+
+// ---------- code review ----------
+
+export interface ThreadMsg {
+  who: "you" | "agent"
+  text: string
+  at: number
+}
+/** pending: not sent yet. sent: the agent has it. addressed: the agent says it changed the code. replied: the agent answered without a change. */
+export type CommentStatus = "pending" | "sent" | "addressed" | "replied"
+export interface ReviewComment {
+  id: string
+  file: string
+  line: number
+  side: "new" | "old"
+  anchor: { text: string; before: string[]; after: string[] }
+  text: string
+  status: CommentStatus
+  /** The code this was about is gone from the diff. */
+  outdated?: boolean
+  decisionId?: string
+  thread: ThreadMsg[]
+  createdAt: number
+  sentAt?: number
+}
+
+export interface ReviewFile extends DiffFile {
+  viewed: boolean
+  nodeIds: string[]
+}
+export interface ReviewView {
+  git: boolean
+  since: "all" | "review"
+  hasLastReview: boolean
+  files: ReviewFile[]
+  boxes: { id: string; label: string }[]
+  comments: ReviewComment[]
+  pending: number
+}

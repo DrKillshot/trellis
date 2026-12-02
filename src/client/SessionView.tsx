@@ -9,6 +9,7 @@ import { Transcript } from "./Transcript"
 import { cx } from "./util"
 
 const CanvasPane = lazy(() => import("./CanvasPane"))
+const ReviewPane = lazy(() => import("./ReviewPane"))
 
 /** Share of the working area the canvas takes. Half and half unless the user has dragged it. */
 function loadRatio(): number {
@@ -26,6 +27,8 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   const project = useStore((s) => s.projects.find((p) => p.id === projectId))
   const openSession = useStore((s) => s.openSession)
   const [showCanvas, setShowCanvas] = useState(true)
+  const [pane, setPane] = useState<"canvas" | "changes">("canvas")
+  const review = useStore((s) => s.review)
   const [ratio, setRatio] = useState(loadRatio)
   const [drag, setDrag] = useState(false)
   const body = useRef<HTMLDivElement>(null)
@@ -95,7 +98,13 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
           <a href={href.project(projectId)}>{project?.name ?? "project"}</a> /
           <b onDoubleClick={rename} title="Double-click to rename">{open.meta.title}</b>
         </div>
-        <button className={cx("btn sm ghost")} onClick={() => setShowCanvas(!showCanvas)} title="Toggle canvas"><Layout /> Canvas</button>
+        <div className="seg">
+          <button className={cx(showCanvas && pane === "canvas" && "on")} onClick={() => { setPane("canvas"); setShowCanvas(true) }}>Canvas</button>
+          <button className={cx(showCanvas && pane === "changes" && "on")} onClick={() => { setPane("changes"); setShowCanvas(true); void useStore.getState().loadReview() }}>
+            Changes{review && review.files.length > 0 && <span className="count">{review.pending || review.files.length}</span>}
+          </button>
+        </div>
+        <button className="icon-btn" onClick={() => setShowCanvas(!showCanvas)} title={showCanvas ? "Hide the side panel" : "Show the side panel"}><Layout /></button>
         <button className="btn sm" onClick={() => go(href.wrapup(projectId, sessionId))}><Doc /> Wrap up</button>
       </div>
       <div className="session" ref={body}>
@@ -109,6 +118,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
             <div className="canvas-pane" style={{ width: `calc(${ratio * 100}% - 4px)` }}>
               <Suspense fallback={<div className="canvas-loading">Loading canvas…</div>}>
                 <CanvasPane sessionId={sessionId} />
+                {pane === "changes" && <ReviewPane sessionId={sessionId} />}
               </Suspense>
             </div>
           </>

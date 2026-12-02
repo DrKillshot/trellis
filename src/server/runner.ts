@@ -36,6 +36,7 @@ function describeTool(name: string, input: Record<string, any>, cwd: string): Pi
       propose_options: "Drew the options",
       record_decision: "Drafted the decision record",
       update_summary: "Updated the summary",
+      review_reply: "Replied to a review comment",
     }
     return { label: labels[n] ?? n, canvas: true }
   }
@@ -168,6 +169,7 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
             if (cur && cur.kind === "tool") {
               await hub.putItem(s, { ...cur, status: b.is_error ? "error" : "done", endedAt: Date.now(), detail: cur.detail ?? (b.is_error ? short(resultText(b.content), 300) : undefined) })
             }
+            if (WRITES.has(tools.get(b.tool_use_id)!) || tools.get(b.tool_use_id) === "Bash") hub.review.dirty(s)
             if (WRITES.has(tools.get(b.tool_use_id)!)) {
               clearTimeout(activityTimer)
               activityTimer = setTimeout(() => hub.emit("activity", { sessionId: s.meta.id, nodeIds: [], files: [], warnings: [] }), 1800)

@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { ChangeReport, Decision, El, ProjectInfo, SessionMeta, Settings, TranscriptItem } from "../shared/types"
+import type { ChangeReport, Decision, El, ProjectInfo, ReviewView, SessionMeta, Settings, TranscriptItem } from "../shared/types"
 import { mergeElements } from "../shared/merge"
 import { client } from "./ws"
 
@@ -28,6 +28,9 @@ interface State {
   attached: string[]
   reviewing: string | null
   folderDialog: boolean
+  review: ReviewView | null
+  reviewSince: "all" | "review"
+  loadReview: (since?: "all" | "review") => Promise<void>
   currentProject: string | null
   loadProjects: () => Promise<void>
   loadSessions: (projectId: string) => Promise<void>
@@ -40,6 +43,12 @@ interface State {
 }
 
 let toastSeq = 0
+let reviewTimer: Timer | undefined
+/** The agent can touch many files a second; look at the diff at most about twice a second. */
+function scheduleReview() {
+  clearTimeout(reviewTimer)
+  reviewTimer = setTimeout(() => void useStore.getState().loadReview(), 500)
+}
 
 export const useStore = create<State>((set, get) => ({
   connected: false,
@@ -54,6 +63,8 @@ export const useStore = create<State>((set, get) => ({
   attached: [],
   reviewing: null,
   folderDialog: false,
+  review: null,
+  reviewSince: "all",
   currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),
   async loadProjects() {
     const [projects, settings] = await Promise.all([client.call<ProjectInfo[]>("projects.list"), client.call<Settings>("settings.get")])
@@ -65,14 +76,27 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: { ...s.sessions, [projectId]: list } }))
   },
   async openSession(sessionId) {
-    set({ openLoading: true, changes: null, attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
+    set({ openLoading: true, changes: null, review: null, reviewSince: "all", attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
     try {
       const data = await client.call<OpenSession>("sessions.open", { sessionId })
       set({ open: data, openLoading: false })
       void get().refreshChanges()
+      void get().loadReview()
     } catch (err) {
       set({ openLoading: false, open: null })
       get().toast((err as Error).message)
+    }
+  },
+  async loadReview(since) {
+    const open = get().open
+    if (!open) return
+    const want = since ?? get().reviewSince
+    if (since) set({ reviewSince: since })
+    try {
+      const r = await client.call<ReviewView>("review.get", { sessionId: open.meta.id, since: want })
+      if (get().open?.meta.id === open.meta.id && get().reviewSince === want) set({ review: r })
+    } catch {
+      /* not connected */
     }
   },
   closeSession: () => set({ open: null, changes: null }),
@@ -143,6 +167,9 @@ client.onEvent((event, data) => {
         useStore.setState((s) => (s.open ? { open: { ...s.open, elements: mergeElements(s.open.elements, data.elements).merged } } : s))
         sceneBus.dispatchEvent(new CustomEvent("scene", { detail: data.elements }))
       }
+      break
+    case "review":
+      if (st.open?.meta.id === data.sessionId) scheduleReview()
       break
     case "activity":
       if (st.open?.meta.id === data.sessionId) useStore.setState({ activity: { nodeIds: data.nodeIds, files: data.files, warnings: data.warnings } })

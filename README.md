@@ -6,6 +6,7 @@ Design with Claude on a shared canvas. You and the agent talk through an Excalid
 - **Fork, then decide.** When there is a real choice, the agent draws 2 to 3 options in frames and shows a decision card. Picking one is the approval. Rejected options stay on the canvas, folded, with a one-line reason and a "revisit if". Each decision goes to an editable, project-wide decision log (D1, D2, …).
 - **Always grounded in code.** The agent reads the repo before it proposes. If the code changes while you think, a *Look again* chip appears.
 - **Build from the design.** *Build from this* takes a snapshot and lets the agent edit code. Boxes linked to code paths light up while the agent edits those files. Linking is optional; boxes can stay high level.
+- **Review the code.** The *Changes* tab shows what the agent changed, live, as a diff grouped by the diagram box each file belongs to. Click the `+` on any line to comment, optionally tie the comment to a decision ("this breaks D3"), then send all comments as one batch. The agent keeps working while you review (a review sent mid-run is queued), answers every comment in its thread, and *Since last review* shows only what it changed afterwards. Comments follow their line when the file shifts. Review is comment-only: nothing is edited from Trellis. Diffs compare against a snapshot taken when Build starts, using a throwaway git index, so your staging area is never touched.
 - **Wrap up.** A summary (context, Mermaid diagram generated from the canvas, decision table, rules, open questions) you can export as `.md`.
 
 Sessions are grouped by project (discovered from your Claude Code history) and you can have several per project. Everything is stored in a private folder (`~/.trellis`), not in your repo.
@@ -47,7 +48,7 @@ browser (React + Excalidraw)  <-- WebSocket RPC -->  Bun server  --Agent SDK--> 
   projects.json                 # folders added by hand
   projects/<id>/decisions.json  # + decisions.md
   projects/<id>/sessions/<session>/
-    meta.json  transcript.jsonl  scene.json  summary.md  options/
+    meta.json  transcript.jsonl  scene.json  summary.md  options/  review.json
 ```
 
 ## Not done yet
