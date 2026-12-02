@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 type Block =
-  | { t: "h1" | "h2" | "h3" | "p" | "mermaid" | "code" | "quote"; text: string }
+  | { t: "h1" | "h2" | "h3" | "h4" | "p" | "mermaid" | "code" | "quote"; text: string }
   | { t: "ul" | "ol"; items: string[] }
   | { t: "table"; head: string[]; rows: string[][] }
   | { t: "hr" }
@@ -22,10 +22,10 @@ export function parseMd(src: string): Block[] {
       const buf: string[] = []
       while (++i < lines.length && !lines[i]!.startsWith("```")) buf.push(lines[i]!)
       out.push({ t: lang === "mermaid" ? "mermaid" : "code", text: buf.join("\n") })
-    } else if (/^#{1,3} /.test(l)) {
+    } else if (/^#{1,4} /.test(l)) {
       flush()
       const n = l.indexOf(" ")
-      out.push({ t: (["h1", "h2", "h3"] as const)[n - 1]!, text: l.slice(n + 1) })
+      out.push({ t: (["h1", "h2", "h3", "h4"] as const)[n - 1]!, text: l.slice(n + 1) })
     } else if (/^\s*[-*] /.test(l)) {
       flush()
       const items = [l.replace(/^\s*[-*] /, "")]
@@ -107,6 +107,7 @@ export function Md({ text, className }: { text: string; className?: string }) {
           case "h1": return <h1 key={i}>{inline(b.text)}</h1>
           case "h2": return <h2 key={i}>{inline(b.text)}</h2>
           case "h3": return <h3 key={i}>{inline(b.text)}</h3>
+          case "h4": return <h4 key={i}>{inline(b.text)}</h4>
           case "p": return <p key={i}>{inline(b.text)}</p>
           case "quote": return <blockquote key={i}>{inline(b.text)}</blockquote>
           case "hr": return <hr key={i} />

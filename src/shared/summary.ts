@@ -38,25 +38,23 @@ export function buildSummaryParts(input: {
 
 const lines = (xs: string[] | undefined) => (xs ?? []).map((x) => x.trim()).filter(Boolean)
 
-/** One decision as markdown: the options considered with pros and cons, the choice and why, the consequences. */
+/** One decision as markdown. Most important first: the choice, then how it compares, then what follows. */
 function decisionBlock(d: Decision, heading: string): string[] {
+  const sub = heading + "#"
   const out = [`${heading} ${d.id} · ${d.title}`, ""]
-  if (d.question) out.push(`**Question:** ${d.question}`, "")
-  const opts = d.options?.length ? d.options : [d.chosen, ...d.rejected].map((o) => ({ key: o.key, title: o.title, pros: [], cons: [] }))
-  out.push("**Options considered**", "")
+  if (d.question) out.push(`_${d.question.trim()}_`, "")
+  out.push(`> **Chosen: ${d.chosen.key} · ${d.chosen.title}.** ${d.why}`, "")
+  const opts = d.options?.length ? d.options : [d.chosen, ...d.rejected].map((o) => ({ key: o.key, title: o.title, pros: [] as string[], cons: [] as string[] }))
+  out.push(`${sub} Options considered`, "", "| Option | Pros | Cons | Outcome |", "| --- | --- | --- | --- |")
   for (const o of opts) {
     const chosen = o.key === d.chosen.key
-    out.push(`**${o.key} · ${o.title}${chosen ? " (chosen)" : ""}**`, "")
-    const pros = lines(o.pros)
-    const cons = lines(o.cons)
     const why = d.rejected.find((r) => r.key === o.key)?.reason
-    if (pros.length || cons.length) out.push(...pros.map((x) => `- Pro: ${x}`), ...cons.map((x) => `- Con: ${x}`))
-    if (!chosen && why) out.push(`- Why not: ${why}`)
-    out.push("")
+    const join = (xs: string[] | undefined) => cell(lines(xs).join("; ") || "–")
+    out.push(`| **${o.key} · ${cell(o.title)}** | ${join(o.pros)} | ${join(o.cons)} | ${chosen ? "**Chosen**" : cell(why ? `Rejected: ${why}` : "Rejected")} |`)
   }
-  out.push(`**Chosen:** ${d.chosen.key} · ${d.chosen.title}. ${d.why}`, "")
+  out.push("")
   const cons = lines(d.consequences)
-  if (cons.length) out.push("**Consequences**", "", ...cons.map((c) => `- ${c}`), "")
+  if (cons.length) out.push(`${sub} Consequences`, "", ...cons.map((c) => `- ${c}`), "")
   if (d.revisitIf) out.push(`**Revisit if:** ${d.revisitIf}`, "")
   return out
 }
