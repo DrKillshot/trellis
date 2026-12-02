@@ -437,11 +437,7 @@ export class Scene {
         }
         f.isDeleted = true
         this.touch(f)
-        const reason = rejectedMeta.get(key)
-        const [stub, stubText] = makeNode({ label: `${key} · ${String(f.customData?.title)} (not chosen)`, x: f.x, y: f.y, dashed: true })
-        stub!.customData = { kind: "rejectedOption", decisionItemId: itemId, key, reason: reason ?? "" }
-        stub!.opacity = 60
-        this.add([stub!, stubText!])
+        // The rejected option leaves the canvas; its snapshot is saved so the decision record can bring it back.
       }
     }
     return { snapshots }

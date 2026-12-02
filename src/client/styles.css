@@ -86,7 +86,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 
 /* ---------- session layout ---------- */
 .session { flex: 1; min-height: 0; display: flex; }
-.chat { flex: 1; min-width: 360px; display: flex; flex-direction: column; min-height: 0; }
+.chat { flex: 1 1 0; min-width: 360px; display: flex; flex-direction: column; min-height: 0; }
 .chat.full { min-width: 0; }
 .splitter { width: 8px; cursor: col-resize; flex: none; position: relative; }
 .splitter::after { content: ""; position: absolute; inset: 0 3px; border-radius: 2px; transition: background .12s; }

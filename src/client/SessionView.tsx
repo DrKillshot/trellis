@@ -10,11 +10,13 @@ import { cx } from "./util"
 
 const CanvasPane = lazy(() => import("./CanvasPane"))
 
-function loadWidth(): number {
+/** Share of the working area the canvas takes. Half and half unless the user has dragged it. */
+function loadRatio(): number {
   try {
-    return Number(localStorage.getItem("trellis.canvas")) || 0
+    const r = Number(localStorage.getItem("trellis.canvasRatio"))
+    return r >= 0.2 && r <= 0.8 ? r : 0.5
   } catch {
-    return 0
+    return 0.5
   }
 }
 
@@ -24,7 +26,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   const project = useStore((s) => s.projects.find((p) => p.id === projectId))
   const openSession = useStore((s) => s.openSession)
   const [showCanvas, setShowCanvas] = useState(true)
-  const [width, setWidth] = useState(loadWidth)
+  const [ratio, setRatio] = useState(loadRatio)
   const [drag, setDrag] = useState(false)
   const body = useRef<HTMLDivElement>(null)
 
@@ -54,27 +56,28 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
 
   if (!open || open.meta.id !== sessionId || fresh !== sessionId) return <div className="main"><div className="muted" style={{ margin: "auto" }}>{loading ? "Opening…" : "Session not found"}</div></div>
 
-  const total = body.current?.clientWidth ?? 1200
-  const canvasW = Math.min(Math.max(width || Math.round(total * 0.56), 320), Math.max(320, total - 380))
-
   function startDrag(e: React.PointerEvent) {
     e.preventDefault()
+    const box = body.current
+    if (!box) return
     setDrag(true)
-    const startX = e.clientX
-    const start = canvasW
-    const move = (ev: PointerEvent) => setWidth(start + (startX - ev.clientX))
+    const rect = box.getBoundingClientRect()
+    const clamp = (r: number) => Math.min(Math.max(r, 320 / rect.width), 1 - 360 / rect.width)
+    let latest = ratio
+    // The ratio follows the pointer's position, so the divider stays under the cursor from the first pixel.
+    const move = (ev: PointerEvent) => {
+      latest = clamp((rect.right - ev.clientX) / rect.width)
+      setRatio(latest)
+    }
     const up = () => {
       setDrag(false)
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
-      setWidth((w) => {
-        try {
-          localStorage.setItem("trellis.canvas", String(w))
-        } catch {
-          /* private mode */
-        }
-        return w
-      })
+      try {
+        localStorage.setItem("trellis.canvasRatio", String(latest))
+      } catch {
+        /* private mode */
+      }
     }
     window.addEventListener("pointermove", move)
     window.addEventListener("pointerup", up)
@@ -103,7 +106,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
         {showCanvas && (
           <>
             <div className={cx("splitter", drag && "drag")} onPointerDown={startDrag} />
-            <div className="canvas-pane" style={{ width: canvasW }}>
+            <div className="canvas-pane" style={{ width: `calc(${ratio * 100}% - 4px)` }}>
               <Suspense fallback={<div className="canvas-loading">Loading canvas…</div>}>
                 <CanvasPane sessionId={sessionId} />
               </Suspense>

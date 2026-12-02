@@ -83,7 +83,7 @@ test("full design loop with the fake agent", async () => {
   const record = open.transcript.find((i: any) => i.kind === "record")
   expect(record.chosen.key).toBe("A")
   expect(open.elements.filter((e: any) => e.type === "frame" && !e.isDeleted).length).toBe(0)
-  expect(open.elements.some((e: any) => !e.isDeleted && e.customData?.kind === "rejectedOption")).toBe(true)
+  expect(open.elements.some((e: any) => !e.isDeleted && e.customData?.kind === "rejectedOption")).toBe(false)
 
   const saved = await rpc("record.save", { sessionId: meta.id, itemId: record.id, fields: record.fields })
   expect(saved.id).toBe("D1")
