@@ -1,7 +1,9 @@
 import { COLOR_NAMES, PALETTE, bump, makeArrow, makeFrame, makeNode, makeNote, nodeSize, reflowArrow, type ColorName, type Shape } from "../shared/elements"
 import { extractGraph, nodeName, type GNode, type Graph } from "../shared/graph"
 import { findFreeSlot, layeredLayout, layoutGraph, type Rect } from "../shared/layout"
+import { ICON_EXTRA, iconFixes, labelTop, placeIcon } from "../shared/icons"
 import type { El } from "../shared/types"
+import { findIcon, iconNames } from "./libraries"
 
 export interface NodeIn {
   label: string
@@ -9,6 +11,7 @@ export interface NodeIn {
   shape?: Shape
   dashed?: boolean
   paths?: string[]
+  icon?: string
 }
 export interface EdgeIn {
   from: string
@@ -44,6 +47,51 @@ export class Scene {
     return this.els.find((e) => e.id === id && !e.isDeleted)
   }
 
+  /** Moves icons to follow their boxes and removes those whose box is gone. */
+  fixIcons() {
+    const fixes = iconFixes(this.els)
+    for (const f of fixes) {
+      const cur = this.els.find((e) => e.id === f.id)
+      if (!cur) continue
+      cur.x = f.x
+      cur.y = f.y
+      cur.isDeleted = f.isDeleted
+      this.touch(cur)
+    }
+  }
+
+  /** Gives a box this icon (or takes its icon away with an empty name). */
+  private setIcon(shape: El, text: El | undefined, name: string): string {
+    const icon = name ? findIcon(name) : undefined
+    if (name && !icon) return ` No icon matches "${name}". Available: ${iconNames().join(", ") || "none installed"}.`
+    const had = !!shape.customData?.icon
+    for (const e of this.els) if (!e.isDeleted && e.customData?.kind === "icon" && e.customData.for === shape.id) {
+      e.isDeleted = true
+      this.touch(e)
+    }
+    if (icon && shape.type === "rectangle") {
+      if (!had) {
+        shape.height += ICON_EXTRA
+        if (text) text.verticalAlign = "bottom"
+      }
+      shape.customData = { ...(shape.customData ?? {}), icon: icon.name }
+      this.add(placeIcon(icon.elements, shape, icon.name))
+    } else if (had) {
+      shape.height -= ICON_EXTRA
+      const c = { ...(shape.customData ?? {}) }
+      delete c.icon
+      shape.customData = c
+      if (text) text.verticalAlign = "middle"
+    }
+    if (text) {
+      text.x = shape.x + (shape.width - text.width) / 2
+      text.y = shape.customData?.icon ? labelTop(shape, text.height) : shape.y + (shape.height - text.height) / 2
+      this.touch(text)
+    }
+    this.touch(shape)
+    return ""
+  }
+
   /** Resolves a box by id or by label (case-insensitive). Throws a helpful error when ambiguous or missing. */
   resolve(ref: string, g = this.graph(), pool: GNode[] = g.nodes): GNode {
     const byId = pool.find((n) => n.id === ref)
@@ -58,7 +106,7 @@ export class Scene {
 
   private occupied(): Rect[] {
     return this.els
-      .filter((e) => !e.isDeleted && e.type !== "arrow" && !(e.type === "text" && e.containerId))
+      .filter((e) => !e.isDeleted && e.type !== "arrow" && e.customData?.kind !== "icon" && !(e.type === "text" && e.containerId))
       .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
   }
 
@@ -89,7 +137,8 @@ export class Scene {
     opts: { proposal?: boolean; frameId?: string | null; origin: { x: number; y: number } },
     existing: GNode[],
   ): { created: El[]; shapes: El[]; arrows: El[]; width: number; height: number } {
-    const lay = nodes.map((n, i) => ({ id: `new${i}`, ...nodeSize(n.label, n.shape) }))
+    const icons = nodes.map((n) => (!n.shape || n.shape === "rectangle" ? findIcon(n.icon) : undefined))
+    const lay = nodes.map((n, i) => ({ id: `new${i}`, ...nodeSize(n.label, n.shape, !!icons[i]) }))
     const idx = (ref: string) => nodes.findIndex((n) => norm(n.label) === norm(ref))
     const inner = edges
       .map((e) => ({ from: idx(e.from), to: idx(e.to) }))
@@ -113,11 +162,13 @@ export class Scene {
         shape: n.shape,
         dashed: n.dashed,
         paths: n.paths,
+        icon: icons[i]?.name,
         proposal: opts.proposal,
         frameId: opts.frameId,
       })
       shapes.push(shape!)
       created.push(shape!, text!)
+      if (icons[i]) created.push(...placeIcon(icons[i]!.elements, shape!, icons[i]!.name))
     })
     const arrows: El[] = []
     const find = (ref: string): El | undefined => {
@@ -175,7 +226,10 @@ export class Scene {
     // Re-lay the whole diagram so the new boxes sit in the right layer and no arrow crosses a box,
     // unless the user has rearranged things by hand or options are open on the canvas.
     if (fresh.length && !this.hasPinned() && !this.hasOpenFrames()) this.tidy()
-    return { text: `Drew ${fresh.length} box${fresh.length === 1 ? "" : "es"} and ${block.arrows.length} arrow${block.arrows.length === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped} box(es) that already exist (matched by label).` : ""}` }
+    this.fixIcons()
+    const badIcons = fresh.filter((n) => n.icon && !findIcon(n.icon)).map((n) => n.icon)
+    const iconNote = badIcons.length ? ` No icon matched ${badIcons.map((b) => `"${b}"`).join(", ")}, so those are plain boxes. Available icons: ${iconNames().join(", ") || "none installed"}.` : ""
+    return { text: `Drew ${fresh.length} box${fresh.length === 1 ? "" : "es"} and ${block.arrows.length} arrow${block.arrows.length === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped} box(es) that already exist (matched by label).` : ""}${iconNote}` }
   }
 
   connect(edges: EdgeIn[]): string {
@@ -202,7 +256,7 @@ export class Scene {
     return "Added a note."
   }
 
-  update(ref: string, patch: { label?: string; color?: string; dashed?: boolean; paths?: string[] }): string {
+  update(ref: string, patch: { label?: string; color?: string; dashed?: boolean; paths?: string[]; icon?: string }): string {
     const g = this.graph()
     const n = this.resolve(ref, g)
     const shape = this.byId(n.id)!
@@ -219,7 +273,10 @@ export class Scene {
       this.touch(text)
     }
     this.touch(shape)
-    return `Updated "${n.label}".`
+    let extra = ""
+    if (patch.icon !== undefined) extra = this.setIcon(shape, text, /^(none|no|remove|off)$/i.test(patch.icon.trim()) ? "" : patch.icon)
+    this.fixIcons()
+    return `Updated "${n.label}".${extra}`
   }
 
   remove(ref: string): string {
@@ -256,6 +313,7 @@ export class Scene {
       e.isDeleted = true
       this.touch(e)
     }
+    this.fixIcons()
     return `Removed "${label}" and anything attached to it.`
   }
 
@@ -307,10 +365,11 @@ export class Scene {
       const text = this.els.find((e) => e.type === "text" && e.containerId === n.id && !e.isDeleted)
       if (text) {
         text.x = shape.x + (shape.width - text.width) / 2
-        text.y = shape.y + (shape.height - text.height) / 2
+        text.y = shape.customData?.icon ? labelTop(shape, text.height) : shape.y + (shape.height - text.height) / 2
         this.touch(text)
       }
     }
+    this.fixIcons()
     const abs = new Map<string, { x: number; y: number }[]>()
     for (const [k, pts] of routes) abs.set(k, pts.map((p) => ({ x: p.x + minX, y: p.y + minY })))
     this.reflowAll(abs)

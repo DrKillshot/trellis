@@ -25,6 +25,8 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
   const loadReview = useStore((s) => s.loadReview)
   const running = useStore((s) => s.open?.meta.status === "running")
   const toast = useStore((s) => s.toast)
+  const reviewBox = useStore((st) => st.reviewBox)
+  const focusBox = useStore((st) => st.focusBox)
   const [composer, setComposer] = useState<Target | null>(null)
   const [decisions, setDecisions] = useState<Decision[]>([])
   const [note, setNote] = useState("")
@@ -62,8 +64,9 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
       else add("_", anyBox ? "Not linked to a box" : "Changed files", f)
     }
     // Linked groups first, in the order they appear on the canvas.
-    return out.sort((a, b) => Number(a.key === "_") - Number(b.key === "_"))
-  }, [review])
+    const sorted = out.sort((a, b) => Number(a.key === "_") - Number(b.key === "_"))
+    return reviewBox ? sorted.filter((g) => g.key === reviewBox) : sorted
+  }, [review, reviewBox])
 
   /** Comments that sit on a line the list can actually show. */
   const placed = useMemo(() => {
@@ -121,8 +124,14 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
           {review.hidden > 0 && <span className="muted">{review.hidden} file{review.hidden === 1 ? "" : "s"}</span>}
         </div>
       )}
+      {reviewBox && (
+        <div className="review-filter">
+          Showing changes for <b>{review.boxes.find((b) => b.id === reviewBox)?.label ?? "a box"}</b>
+          <button className="link" onClick={() => focusBox(null)}>Show all</button>
+        </div>
+      )}
       <div className="review-body">
-        {review.files.length === 0 && (
+        {groups.length === 0 && (
           <div className="review-empty">
             <b>{since === "review" ? "Nothing new since your last review" : "No code changes yet"}</b>
             <span>{since === "review" ? "The agent has not touched anything since you sent your comments." : "When the agent edits code in Build mode, the changes show up here as it works."}</span>

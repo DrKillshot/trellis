@@ -157,3 +157,43 @@ test("an arrow can be removed by its id or as 'A -> B'", () => {
   expect(sc.graph().edges.length).toBe(0)
   expect(sc.graph().nodes.length).toBe(3)
 })
+
+test("an icon sits inside its box, follows it, and falls back to a plain box", () => {
+  process.env.TRELLIS_LIBS = new URL("./__fixtures__", import.meta.url).pathname
+  const sc = new Scene([])
+  const out = sc.draw([{ label: "Orders DB", icon: "cache" }, { label: "Plain", icon: "nope" }, { label: "API" }], [{ from: "API", to: "Orders DB" }])
+  expect(out.text).toContain("No icon matched \"nope\"")
+  const g = sc.graph()
+  expect(g.nodes.length).toBe(3) // icon pieces are not boxes
+  const db = sc.els.find((e) => e.customData?.kind === "node" && e.customData.icon === "cache")!
+  const parts = sc.els.filter((e) => e.customData?.kind === "icon" && !e.isDeleted)
+  expect(parts.length).toBe(2) // the text label inside the library item is dropped
+  for (const p of parts) {
+    expect(p.x).toBeGreaterThanOrEqual(db.x)
+    expect(p.x + p.width).toBeLessThanOrEqual(db.x + db.width)
+    expect(p.y + p.height).toBeLessThan(db.y + db.height - 20) // leaves room for the label
+    expect(p.locked).toBe(true)
+  }
+  const label = sc.els.find((e) => e.containerId === db.id)!
+  expect(label.y).toBeGreaterThan(Math.max(...parts.map((p) => p.y + p.height)))
+  // moving the box on the canvas brings the icon along
+  db.x += 300
+  sc.fixIcons()
+  for (const p of sc.els.filter((e) => e.customData?.kind === "icon")) expect(p.x).toBeGreaterThan(db.x - 1)
+  // removing the box removes the icon
+  sc.remove("Orders DB")
+  expect(sc.els.filter((e) => e.customData?.kind === "icon" && !e.isDeleted).length).toBe(0)
+})
+
+test("canvas_update can add and remove an icon", () => {
+  process.env.TRELLIS_LIBS = new URL("./__fixtures__", import.meta.url).pathname
+  const sc = new Scene([])
+  sc.draw([{ label: "Redis" }], [])
+  const h0 = sc.els.find((e) => e.customData?.kind === "node")!.height
+  sc.update("Redis", { icon: "cache" })
+  expect(sc.els.find((e) => e.customData?.kind === "node")!.height).toBeGreaterThan(h0)
+  expect(sc.els.filter((e) => e.customData?.kind === "icon" && !e.isDeleted).length).toBe(2)
+  sc.update("Redis", { icon: "none" })
+  expect(sc.els.find((e) => e.customData?.kind === "node")!.height).toBe(h0)
+  expect(sc.els.filter((e) => e.customData?.kind === "icon" && !e.isDeleted).length).toBe(0)
+})

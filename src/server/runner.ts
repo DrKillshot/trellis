@@ -110,7 +110,9 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
 
   const graph = extractGraph(s.elements)
   const context = s.elements.length ? `\n\n[Canvas right now]\n${describeGraph(graph, input.selection)}` : ""
-  const modeLine = `\n\n[Mode: ${s.meta.mode}${s.meta.mode === "build" ? " — build mode is ON now. You may edit code and run commands. Ignore any earlier statement in this conversation that code edits are off." : " — code edits are off."}]`
+  const scopeNames = (s.meta.buildScope ?? []).map((id) => graph.nodes.find((n) => n.id === id)?.label).filter(Boolean)
+  const scopeLine = s.meta.mode === "build" && scopeNames.length ? ` Build scope: only ${scopeNames.map((n) => `"${n}"`).join(", ")}; leave the other boxes alone.` : ""
+  const modeLine = `\n\n[Mode: ${s.meta.mode}${s.meta.mode === "build" ? ` — build mode is ON now. You may edit code and run commands. Ignore any earlier statement in this conversation that code edits are off.${scopeLine}` : " — code edits are off."}]`
   // A slash command goes through untouched: anything appended would become its arguments.
   const isSlash = /^\/[a-z][\w:.-]*(\s|$)/i.test(input.text.trim()) && !input.imageBase64
   const text = isSlash ? input.text.trim() : (input.text || "(selection only)") + context + modeLine

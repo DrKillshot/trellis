@@ -36,6 +36,15 @@ export interface RejectedOption {
   title: string
 }
 
+/** How one box maps onto the code on disk. */
+export interface BoxLink {
+  id: string
+  label: string
+  paths: string[]
+  matched: number
+  sample: string[]
+}
+
 export interface SessionUsage {
   costUsd: number
   input: number
@@ -64,6 +73,8 @@ export interface SessionMeta {
   /** True after /clear until the agent has run once in the new conversation. */
   fresh?: boolean
   usage?: SessionUsage
+  /** Box ids the engineer asked to build; empty or absent means the whole design. */
+  buildScope?: string[]
   wrapped: boolean
   decisionCount: number
   summary?: SessionSummary

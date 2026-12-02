@@ -5,7 +5,10 @@ import { addProject, getProject } from "./projects"
 import type { ServerWebSocket } from "bun"
 import { existsSync as exists, readdirSync, statSync } from "node:fs"
 import { homedir } from "node:os"
+import { extractGraph } from "../shared/graph"
 import { listCommands } from "./commands"
+import { boxLinks } from "./links"
+import { loadLibraries } from "./libraries"
 import { dirname, resolve as resolvePath } from "node:path"
 
 /** The native folder picker (Finder on macOS). Returns null if the user cancels; undefined if unsupported here. */
@@ -111,6 +114,10 @@ export function startServer(opts: ServerOptions) {
       const s = await hub.load(p.sessionId)
       return listCommands(s.projectPath, !!p.force)
     },
+    "libraries.get": () => {
+      const { items, icons } = loadLibraries()
+      return { items: items.map((i) => ({ id: i.id, name: i.name, elements: i.elements })), icons: icons.map((i) => i.name) }
+    },
     "scene.update": (p) => hub.clientScene(p.sessionId, p.elements ?? []),
     "decision.choose": (p) => {
       void hub.chooseOption(p.sessionId, p.itemId, p.key).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
@@ -137,10 +144,19 @@ export function startServer(opts: ServerOptions) {
       const s = await hub.load(p.sessionId)
       await hub.markChecked(s)
       await hub.review.resetBase(s)
-      await hub.patchMeta(s, { mode: "build" })
-      await hub.note(s, "Snapshot taken. Build mode is on: the agent can edit code now.", "success")
-      void hub.send(p.sessionId, { text: "The design is approved. Build it from the canvas and the decisions. Start with the first box and keep edits focused.", shown: "Build from this design", selection: [] }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
+      const g = extractGraph(s.elements)
+      const scope = (Array.isArray(p.boxes) ? (p.boxes as string[]) : []).filter((id) => g.nodes.some((n) => n.id === id))
+      const names = scope.map((id) => `"${g.nodes.find((n) => n.id === id)!.label}"`)
+      await hub.patchMeta(s, { mode: "build", buildScope: scope })
+      await hub.note(s, scope.length ? `Snapshot taken. Build mode is on for ${scope.length} box${scope.length === 1 ? "" : "es"}.` : "Snapshot taken. Build mode is on: the agent can edit code now.", "success")
+      const what = scope.length ? `Build only ${names.join(", ")}. The rest of the canvas is context: do not implement it.` : "Build it from the canvas and the decisions."
+      const text = `The design is approved. ${what} First link every box you are building to code with canvas_update paths: existing files you find by searching the repo, or the paths where new code will go. Then implement one box at a time and keep edits focused.`
+      void hub.send(p.sessionId, { text, shown: scope.length ? `Build ${names.join(", ")}` : "Build from this design", selection: scope }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
+    },
+    "boxes.links": async (p) => {
+      const s = await hub.load(p.sessionId)
+      return boxLinks(s.projectPath, extractGraph(s.elements))
     },
     "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all", p.scope === "all" ? "all" : "agent"),
     "review.add": (p) => hub.review.addComment(p.sessionId, p),

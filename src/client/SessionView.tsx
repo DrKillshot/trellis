@@ -29,6 +29,14 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   const openSession = useStore((s) => s.openSession)
   const [showCanvas, setShowCanvas] = useState(true)
   const [pane, setPane] = useState<"canvas" | "changes">("canvas")
+  const paneRequest = useStore((st) => st.paneRequest)
+  useEffect(() => {
+    if (!paneRequest) return
+    setPane("changes")
+    setShowCanvas(true)
+    void useStore.getState().loadReview()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paneRequest])
   const review = useStore((s) => s.review)
   const [ratio, setRatio] = useState(loadRatio)
   const [drag, setDrag] = useState(false)

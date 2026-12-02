@@ -32,6 +32,10 @@ interface State {
   toggleSidebar: () => void
   review: ReviewView | null
   reviewSince: "all" | "review"
+  /** Box the Changes tab is narrowed to, and a one-shot request for the shell to show that tab. */
+  reviewBox: string | null
+  paneRequest: number
+  focusBox: (id: string | null) => void
   loadReview: (since?: "all" | "review") => Promise<void>
   currentProject: string | null
   loadProjects: () => Promise<void>
@@ -73,6 +77,9 @@ export const useStore = create<State>((set, get) => ({
   },
   review: null,
   reviewSince: "all",
+  reviewBox: null,
+  paneRequest: 0,
+  focusBox: (id) => set((st) => ({ reviewBox: id, paneRequest: id ? st.paneRequest + 1 : st.paneRequest })),
   currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),
   async loadProjects() {
     const [projects, settings] = await Promise.all([client.call<ProjectInfo[]>("projects.list"), client.call<Settings>("settings.get")])
@@ -84,7 +91,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: { ...s.sessions, [projectId]: list } }))
   },
   async openSession(sessionId) {
-    set({ openLoading: true, changes: null, review: null, reviewSince: "all", attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
+    set({ openLoading: true, changes: null, review: null, reviewSince: "all", reviewBox: null, attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
     try {
       const data = await client.call<OpenSession>("sessions.open", { sessionId })
       set({ open: data, openLoading: false })

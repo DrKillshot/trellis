@@ -1,11 +1,14 @@
-import { CaptureUpdateAction, Excalidraw, restoreElements } from "@excalidraw/excalidraw"
+import { CaptureUpdateAction, Excalidraw, restoreElements, restoreLibraryItems } from "@excalidraw/excalidraw"
 import "@excalidraw/excalidraw/index.css"
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { bump } from "../shared/elements"
+import { iconFixes } from "../shared/icons"
 import { mergeElements } from "../shared/merge"
 import type { El } from "../shared/types"
 import { captureCanvas, flushCanvas, setCanvasApi, setCanvasFlusher } from "./canvasBridge"
 import { Plus, Refresh, Target } from "./icons"
+import type { BoxLink } from "../shared/types"
 import { sceneBus, useStore } from "./store"
 import { client } from "./ws"
 
@@ -31,6 +34,24 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
   const [selected, setSelected] = useState<string[]>([])
   const [view, setView] = useState<View>({ scrollX: 0, scrollY: 0, zoom: 1 })
   const [els, setEls] = useState<El[]>([])
+  const review = useStore((s) => s.review)
+  const focusBox = useStore((s) => s.focusBox)
+  const [links, setLinks] = useState<BoxLink[]>([])
+  const build = open.meta.mode === "build"
+  // How each box maps onto code on disk. Refreshed when boxes, their paths, or the files change.
+  const linkKey = els.filter((e) => !e.isDeleted && e.customData?.kind === "node").map((e) => `${e.id}:${(e.customData?.paths as string[] | undefined)?.join(",") ?? ""}`).join("|") + `#${review?.files.length ?? 0}`
+  useEffect(() => {
+    if (!build) return setLinks([])
+    const t = setTimeout(() => {
+      client.call<BoxLink[]>("boxes.links", { sessionId }).then(setLinks).catch(() => {})
+    }, 600)
+    return () => clearTimeout(t)
+  }, [build, linkKey, sessionId])
+  const changedBy = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const f of review?.files ?? []) for (const id of f.nodeIds) m.set(id, (m.get(id) ?? 0) + 1)
+    return m
+  }, [review])
   const initial = useMemo(() => {
     const restored = restoreElements(open.elements as any, null)
     for (const e of restored) sent.current.set(e.id, e.version)
@@ -76,6 +97,16 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
         }
       }
       setEls(all as El[])
+      // Icons follow their box when the user drags it, and go when it is deleted.
+      const fixes = iconFixes(all as El[])
+      if (fixes.length) {
+        const byId = new Map(fixes.map((f) => [f.id, bump(f)]))
+        setTimeout(() => {
+          const api = apiRef.current
+          if (!api) return
+          api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => byId.get(e.id) ?? e) as any, captureUpdate: CaptureUpdateAction.NEVER })
+        }, 0)
+      }
       if (changed) {
         clearTimeout(timer.current)
         timer.current = setTimeout(flush, 350)
@@ -139,6 +170,15 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
           if (apiRef.current === api) return
           apiRef.current = api
           setCanvasApi(api)
+          // Icon libraries from ~/.trellis/libraries show up in Excalidraw's Library panel.
+          client
+            .call<{ items: { id: string; name: string; elements: any[] }[] }>("libraries.get", {})
+            .then((r) => {
+              if (!r.items.length) return
+              const items = restoreLibraryItems(r.items.map((i) => ({ id: i.id, name: i.name, status: "published", created: 0, elements: i.elements })) as any, "published")
+              return api.updateLibrary({ libraryItems: items, merge: false, openLibraryMenu: false, defaultStatus: "published" })
+            })
+            .catch(() => {})
           // Fit once the pane has its real size; at mount it can still be zero.
           setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85 } as any), 150)
         }}
@@ -155,6 +195,20 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
           const r = rect(n.nodeId)
           return r && !running ? <div key={n.nodeId} className="glow changed" style={r} title={`${n.files.length} file(s) changed`} /> : null
         })}
+        {build &&
+          links.map((l) => {
+            const r = rect(l.id)
+            if (!r) return null
+            const changed = changedBy.get(l.id) ?? 0
+            const state = !l.paths.length ? "none" : changed ? "changed" : l.matched ? "ok" : "missing"
+            const text = state === "none" ? "No code linked" : state === "changed" ? `${changed} file${changed === 1 ? "" : "s"} changed` : state === "ok" ? `${l.matched} file${l.matched === 1 ? "" : "s"}` : "Not built yet"
+            const title = state === "none" ? "This box is not linked to any code yet. Ask the agent to link it." : `${l.paths.join(", ")}${l.sample.length ? `\n${l.sample.join("\n")}` : ""}`
+            return (
+              <button key={l.id} className={`link-chip ${state}`} style={{ left: r.left + 6, top: r.top + r.height - 4 }} title={title} disabled={state === "none"} onClick={() => focusBox(l.id)}>
+                {text}
+              </button>
+            )
+          })}
         {frames.map((f) => {
           const r = rect(f.id)
           if (!r) return null
