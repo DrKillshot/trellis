@@ -21,7 +21,6 @@ const node = z.object({
   shape: z.enum(["rectangle", "ellipse", "diamond"]).optional().describe("rectangle by default; ellipse for actors/users; diamond for decisions"),
   dashed: z.boolean().optional().describe("Dashed outline for things that do not exist yet or are optional"),
   paths: z.array(z.string()).optional().describe("Optional code paths or globs this box maps to, relative to the repo"),
-  icon: z.string().optional().describe("Optional icon for infrastructure boxes: database, cache, queue, load balancer, cdn, dns, auth, mobile, web app, cloud, object storage... Omit for ordinary boxes. Unknown names fall back to a plain box."),
 })
 const edge = z.object({
   from: z.string().describe("Label (or id) of the source box"),
@@ -81,8 +80,8 @@ export function buildTools(hub: Hub, s: SessionState): ToolDef[] {
     {
       name: "canvas_update",
       description: "Rename or restyle a box, or link it to code paths.",
-      schema: { box: z.string(), label: z.string().optional(), color: z.enum(COLOR_NAMES as [string, ...string[]]).optional(), dashed: z.boolean().optional(), paths: z.array(z.string()).optional(), icon: z.string().optional().describe("Icon name, or \"none\" to remove it") },
-      run: (a) => edit((sc) => sc.update(a.box, { label: a.label, color: a.color, dashed: a.dashed, paths: a.paths, icon: a.icon })),
+      schema: { box: z.string(), label: z.string().optional(), color: z.enum(COLOR_NAMES as [string, ...string[]]).optional(), dashed: z.boolean().optional(), paths: z.array(z.string()).optional() },
+      run: (a) => edit((sc) => sc.update(a.box, { label: a.label, color: a.color, dashed: a.dashed, paths: a.paths })),
     },
     {
       name: "canvas_remove",

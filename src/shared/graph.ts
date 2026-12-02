@@ -8,7 +8,6 @@ export interface GNode {
   paths: string[]
   frameId: string | null
   proposal: boolean
-  icon?: string
   x: number
   y: number
   w: number
@@ -53,7 +52,7 @@ export function extractGraph(elements: El[]): Graph {
   const nodes: GNode[] = []
   const notes: GNote[] = []
   for (const e of alive) {
-    if (inOptionFrame(e) || e.customData?.kind === "icon") continue
+    if (inOptionFrame(e)) continue
     if (SHAPES.has(e.type)) {
       const proposal = e.customData?.proposal === true
       if (e.customData?.kind === "rejectedOption") continue
@@ -66,7 +65,6 @@ export function extractGraph(elements: El[]): Graph {
         label: textOf.get(e.id) ?? "",
         shape: e.type as GNode["shape"],
         dashed: isDashed(e),
-        icon: typeof e.customData?.icon === "string" ? (e.customData.icon as string) : undefined,
         paths: Array.isArray(e.customData?.paths) ? (e.customData!.paths as string[]) : [],
         frameId: e.frameId ?? null,
         proposal,

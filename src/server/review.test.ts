@@ -194,26 +194,3 @@ test("edits already in the transcript count as the agent's (sessions from before
   const v = await rpc("review.get", { sessionId: sid })
   expect(v.files.map((f: any) => f.path)).toEqual(["src/old.ts"])
 })
-
-test("boxes link to code, and a build can be scoped to some of them", async () => {
-  const pid = (globalThis as any).__rproj as string
-  const sid = (await rpc("sessions.create", { projectId: pid })).id
-  events.length = 0
-  await rpc("session.send", { sessionId: sid, text: "sketch it" })
-  await until(() => events.some((e) => e.event === "session.meta" && e.data.status === "done"))
-  let links: any[] = await rpc("boxes.links", { sessionId: sid })
-  const byLabel = (l: string) => links.find((x) => x.label === l)
-  expect(byLabel("API").paths).toEqual(["src/api"])
-  expect(byLabel("API").matched).toBe(0) // planned, not built yet
-  expect(byLabel("Queue").paths).toEqual([]) // never linked
-
-  const worker = byLabel("Worker").id
-  events.length = 0
-  await rpc("build.start", { sessionId: sid, boxes: [worker, "not-a-box"] })
-  await until(() => events.some((e) => e.event === "session.meta" && e.data.status === "done"))
-  const open = await rpc("sessions.open", { sessionId: sid })
-  expect(open.meta.buildScope).toEqual([worker]) // unknown ids are dropped
-  expect(open.transcript.some((i: any) => i.kind === "user" && i.text === 'Build "Worker"')).toBe(true)
-  links = await rpc("boxes.links", { sessionId: sid })
-  expect(byLabel("Worker").matched).toBeGreaterThan(0) // the agent's file now matches its link
-})

@@ -180,11 +180,11 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           </span>
           <div className="grow" />
           {open.meta.mode === "design" ? (
-            <button className="pill" disabled={running || open.transcript.length === 0} title={attached.length ? "Take a snapshot and let the agent build only the boxes you added to the message" : "Take a snapshot and let the agent edit code"} onClick={() => flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id, boxes: attached })).then(() => clearAttached()).catch((e) => toast(e.message))}>
-              <Hammer /> {attached.length ? `Build ${attached.length} selected` : "Build from this"}
+            <button className="pill" disabled={running || open.transcript.length === 0} title="Take a snapshot and let the agent edit code" onClick={() => flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id })).catch((e) => toast(e.message))}>
+              <Hammer /> Build from this
             </button>
           ) : (
-            <span className={cx("pill", "on")} title={open.meta.buildScope?.length ? `Building ${open.meta.buildScope.length} selected box(es)` : "The agent may edit code"}><Hammer /> Build mode{open.meta.buildScope?.length ? ` · ${open.meta.buildScope.length} box${open.meta.buildScope.length === 1 ? "" : "es"}` : ""}</span>
+            <span className={cx("pill", "on")}><Hammer /> Build mode</span>
           )}
           {running ? (
             <button className="send stop" title="Stop" onClick={() => client.call("session.stop", { sessionId: open.meta.id })}><Stop /></button>

@@ -1,4 +1,3 @@
-import { ICON_EXTRA, labelTop } from "./icons"
 import type { El } from "./types"
 
 /**
@@ -103,14 +102,12 @@ export interface NodeSpec {
   proposal?: boolean
   paths?: string[]
   frameId?: string | null
-  /** Name of the library icon drawn above the label. */
-  icon?: string
 }
 
-export function nodeSize(label: string, shape: Shape = "rectangle", icon = false): { w: number; h: number } {
+export function nodeSize(label: string, shape: Shape = "rectangle"): { w: number; h: number } {
   const t = measureText(label, 20)
   const w = Math.max(120, t.w + 56)
-  const h = Math.max(56, t.h + 30) + (icon && shape === "rectangle" ? ICON_EXTRA : 0)
+  const h = Math.max(56, t.h + 30)
   if (shape === "ellipse") return { w: Math.round(w * 1.3), h: Math.round(h * 1.25) }
   if (shape === "diamond") return { w: Math.round(w * 1.7), h: Math.round(h * 1.7) }
   return { w, h }
@@ -118,8 +115,7 @@ export function nodeSize(label: string, shape: Shape = "rectangle", icon = false
 
 /** A box with its label. Returns [shape, text]. */
 export function makeNode(spec: NodeSpec): El[] {
-  const withIcon = !!spec.icon && (spec.shape ?? "rectangle") === "rectangle"
-  const { w, h } = nodeSize(spec.label, spec.shape, withIcon)
+  const { w, h } = nodeSize(spec.label, spec.shape)
   const shapeId = spec.id ?? newId("n")
   const textId = newId("t")
   const t = measureText(spec.label, 20)
@@ -141,13 +137,12 @@ export function makeNode(spec: NodeSpec): El[] {
       kind: "node",
       ...(spec.proposal ? { proposal: true } : {}),
       ...(spec.paths?.length ? { paths: spec.paths } : {}),
-      ...(withIcon ? { icon: spec.icon } : {}),
     },
   })
   const textEl = base("text", {
     id: textId,
     x: spec.x + (w - t.w) / 2,
-    y: withIcon ? labelTop({ y: spec.y, height: h }, t.h) : spec.y + (h - t.h) / 2,
+    y: spec.y + (h - t.h) / 2,
     width: t.w,
     height: t.h,
     text: spec.label,
@@ -155,7 +150,7 @@ export function makeNode(spec: NodeSpec): El[] {
     fontSize: 20,
     fontFamily: FONT_FAMILY,
     textAlign: "center",
-    verticalAlign: withIcon ? "bottom" : "middle",
+    verticalAlign: "middle",
     containerId: shapeId,
     autoResize: true,
     lineHeight: LINE_HEIGHT,
