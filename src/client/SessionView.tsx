@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { client } from "./ws"
 import { Composer } from "./Composer"
 import { RecordDialog } from "./RecordDialog"
-import { Doc, Layout } from "./icons"
+import { Doc, Expand, Layout, Shrink } from "./icons"
+import { getCanvasApi } from "./canvasBridge"
 import { go, href } from "./router"
 import { useStore } from "./store"
 import { Transcript } from "./Transcript"
@@ -31,6 +32,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   const review = useStore((s) => s.review)
   const [ratio, setRatio] = useState(loadRatio)
   const [drag, setDrag] = useState(false)
+  const [full, setFull] = useState(false)
   const body = useRef<HTMLDivElement>(null)
 
   // Always reload on entry: the copy in memory can be older than what the server has (canvas edits, agent drawing).
@@ -56,6 +58,25 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
       clearInterval(t)
     }
   }, [])
+
+  // Full screen: Esc leaves it, Ctrl/Cmd+Shift+F toggles it.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && full && !(e.target as HTMLElement | null)?.closest?.("input, textarea, select, dialog")) setFull(false)
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault()
+        setFull((f) => !f)
+      }
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [full])
+  useEffect(() => setFull(false), [sessionId])
+  // The canvas has a new size: fit the drawing to it again.
+  useEffect(() => {
+    const t = setTimeout(() => getCanvasApi()?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true, duration: 250 } as any), 120)
+    return () => clearTimeout(t)
+  }, [full])
 
   if (!open || open.meta.id !== sessionId || fresh !== sessionId) return <div className="main"><div className="muted" style={{ margin: "auto" }}>{loading ? "Opening…" : "Session not found"}</div></div>
 
@@ -104,6 +125,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
             Changes{review && review.files.length > 0 && <span className="count">{review.pending || review.files.length}</span>}
           </button>
         </div>
+        <button className="icon-btn" onClick={() => { setShowCanvas(true); setFull(true) }} title="Full screen (Ctrl/Cmd+Shift+F)"><Expand /></button>
         <button className="icon-btn" onClick={() => setShowCanvas(!showCanvas)} title={showCanvas ? "Hide the side panel" : "Show the side panel"}><Layout /></button>
         <button className="btn sm" onClick={() => go(href.wrapup(projectId, sessionId))}><Doc /> Wrap up</button>
       </div>
@@ -115,7 +137,8 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
         {showCanvas && (
           <>
             <div className={cx("splitter", drag && "drag")} onPointerDown={startDrag} />
-            <div className="canvas-pane" style={{ width: `calc(${ratio * 100}% - 4px)` }}>
+            <div className={cx("canvas-pane", full && "full")} style={full ? undefined : { width: `calc(${ratio * 100}% - 4px)` }}>
+              {full && <button className="exit-full" onClick={() => setFull(false)}><Shrink /> Exit full screen <kbd>Esc</kbd></button>}
               <Suspense fallback={<div className="canvas-loading">Loading canvas…</div>}>
                 <CanvasPane sessionId={sessionId} />
                 {pane === "changes" && <ReviewPane sessionId={sessionId} />}

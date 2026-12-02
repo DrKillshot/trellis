@@ -93,7 +93,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .splitter:hover::after, .splitter.drag::after { background: hsl(var(--foreground) / 0.18); }
 .canvas-pane { flex: none; min-width: 320px; border: 1px solid hsl(var(--border)); border-radius: 14px; overflow: hidden; position: relative; background: hsl(var(--card)); }
 .canvas-pane .excalidraw { --color-surface-lowest: transparent; }
-.canvas-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.canvas-bar { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; pointer-events: none; }
 .canvas-bar > * { pointer-events: auto; }
 .chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); font-size: 12.5px; box-shadow: 0 4px 16px rgb(0 0 0 / .3); }
 .chip.amber { border-color: rgb(255 186 99 / .45); color: var(--amber); }
@@ -421,3 +421,8 @@ table.diff tr.cm-row > td { padding: 8px 12px 10px 76px; background: hsl(var(--b
 .sidebar.rail { width: 44px; align-items: center; padding: 8px 0; gap: 4px; }
 .sidebar.rail .conn { margin: 8px 0 4px; }
 .sidebar { transition: width .15s ease; }
+
+.canvas-pane.full { position: fixed; inset: 0; width: auto; min-width: 0; z-index: 60; border: 0; border-radius: 0; }
+.exit-full { position: absolute; z-index: 40; bottom: 14px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); font-size: 12.5px; box-shadow: 0 4px 16px rgb(0 0 0 / .35); }
+.exit-full:hover { background: hsl(var(--muted)); }
+.exit-full kbd { font-family: var(--mono); font-size: 11px; color: hsl(var(--muted-foreground)); border: 1px solid hsl(var(--border)); border-radius: 5px; padding: 0 5px; }
