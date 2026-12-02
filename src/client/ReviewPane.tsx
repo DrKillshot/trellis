@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { DiffLine } from "../shared/diffparse"
 import type { Decision, ReviewComment, ReviewFile } from "../shared/types"
+import { Md } from "./Markdown"
 import { highlightLine, languageFor, loadLanguage } from "./highlight"
 import { Chevron, Plus, Trash } from "./icons"
 import { useStore } from "./store"
@@ -258,7 +259,7 @@ function Composer({ target, decisions, setComposer, act, sessionId }: { target: 
   }
   return (
     <div className="cm composing">
-      <textarea ref={ref} value={text} rows={3} placeholder="Leave a comment for the agent" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit(); if (e.key === "Escape") setComposer(null) }} />
+      <textarea ref={ref} value={text} rows={3} placeholder="Leave a comment for the agent. Markdown works: `code`, **bold**, lists, code blocks." onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit(); if (e.key === "Escape") setComposer(null) }} />
       <div className="cm-actions">
         {decisions.length > 0 && (
           <select value={dec} onChange={(e) => setDec(e.target.value)} title="Tie this comment to a decision">
@@ -297,12 +298,12 @@ function Thread({ c, decisions, act, sessionId }: { c: ReviewComment } & Pick<Ca
           <div className="cm-actions"><span className="grow" /><button className="btn sm ghost" onClick={() => setEditing(false)}>Cancel</button><button className="btn sm primary" onClick={() => act(client.call("review.edit", { sessionId, id: c.id, text }).then(() => setEditing(false)))}>Save</button></div>
         </div>
       ) : (
-        <div className="cm-text">{c.text}</div>
+        <div className="cm-text"><Md text={c.text} /></div>
       )}
       {c.thread.map((m, i) => (
         <div key={i} className={cx("cm-msg", m.who)}>
           <b>{m.who === "agent" ? "Claude" : "You"}</b>
-          <div>{m.text}</div>
+          <div className="cm-md"><Md text={m.text} /></div>
         </div>
       ))}
       {c.status !== "pending" && !replying && <button className="link" onClick={() => setReplying(true)}>Reply</button>}
