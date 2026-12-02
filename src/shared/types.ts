@@ -36,6 +36,17 @@ export interface RejectedOption {
   title: string
 }
 
+export interface SessionUsage {
+  costUsd: number
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  turns: number
+  runs: number
+  seconds: number
+}
+
 export interface SessionMeta {
   id: string
   projectId: string
@@ -48,6 +59,11 @@ export interface SessionMeta {
   createdAt: number
   updatedAt: number
   started: boolean
+  /** The Claude conversation this session talks to. A new one starts after /clear. */
+  agentId?: string
+  /** True after /clear until the agent has run once in the new conversation. */
+  fresh?: boolean
+  usage?: SessionUsage
   wrapped: boolean
   decisionCount: number
   summary?: SessionSummary

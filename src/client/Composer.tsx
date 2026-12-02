@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { MODELS, PERMISSIONS, type SlashCommandInfo } from "../shared/types"
+import { MODELS, PERMISSIONS, type SessionUsage, type SlashCommandInfo } from "../shared/types"
 import { captureCanvas, flushCanvas } from "./canvasBridge"
-import { Hammer, Lock, Send, Stop, Target, X } from "./icons"
+import { Hammer, Lock, Send, Slash, Stop, Target, X } from "./icons"
 import { useStore } from "./store"
 import { cx, useAutoGrow } from "./util"
 import { client } from "./ws"
 
-const LOCAL: SlashCommandInfo[] = [{ name: "build", description: "Approve the design and let the agent write the code", argumentHint: "", builtin: true }]
+const LOCAL: SlashCommandInfo[] = [
+  { name: "build", description: "Approve the design and let the agent write the code", argumentHint: "", builtin: true },
+  { name: "usage", description: "Show this session's cost and token use", argumentHint: "", builtin: true },
+  { name: "clear", description: "Start the agent fresh; the canvas is kept", argumentHint: "", builtin: true },
+]
 
 export function Composer({ placeholder, onSent }: { placeholder?: string; onSent?: () => void }) {
   const open = useStore((s) => s.open)!
@@ -19,6 +23,8 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
   const [cmds, setCmds] = useState<SlashCommandInfo[]>(LOCAL)
   const [pick, setPick] = useState(0)
   const [closed, setClosed] = useState("")
+  const [chip, setChip] = useState<SlashCommandInfo | null>(null)
+  const [usageOpen, setUsageOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let live = true
@@ -44,8 +50,22 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
     menuRef.current?.querySelector<HTMLElement>(".slash-item.on")?.scrollIntoView({ block: "nearest" })
   }, [pick, menuOpen])
   const complete = (c: SlashCommandInfo) => {
-    setText(`/${c.name} `)
+    if (LOCAL.some((l) => l.name === c.name)) {
+      setText("")
+      void runLocal(c.name)
+      return
+    }
+    setChip(c)
+    setText("")
     ref.current?.focus()
+  }
+  async function runLocal(name: string) {
+    if (name === "usage") return setUsageOpen((v) => !v)
+    if (name === "build") {
+      if (open.meta.mode === "build") return toast("Already in build mode")
+      return flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id })).catch((e) => toast(e.message))
+    }
+    await client.call("session.command", { sessionId: open.meta.id, name }).catch((e) => toast(e.message))
   }
   const running = open.meta.status === "running"
   const waiting = open.meta.status === "waiting"
@@ -55,19 +75,19 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
   }
 
   async function send() {
-    if (running || sending || (!text.trim() && !attached.length)) return
-    if (text.trim() === "/build") {
-      if (open.meta.mode === "build") return toast("Already in build mode")
+    if (running || sending || (!text.trim() && !attached.length && !chip)) return
+    const typed = /^\/(usage|clear|build)$/.exec(text.trim())?.[1]
+    if (typed && !chip) {
       setText("")
-      await flushCanvas().then(() => client.call("build.start", { sessionId: open.meta.id })).catch((e) => toast(e.message))
-      return
+      return void runLocal(typed)
     }
     setSending(true)
     try {
       await flushCanvas()
       const png = await captureCanvas(attached.length ? attached : undefined).catch(() => null)
-      await client.call("session.send", { sessionId: open.meta.id, text, selection: attached, imageBase64: attached.length ? png : null })
+      await client.call("session.send", { sessionId: open.meta.id, text: chip ? `/${chip.name}${text.trim() ? " " + text.trim() : ""}` : text, selection: attached, imageBase64: attached.length ? png : null })
       setText("")
+      setChip(null)
       clearAttached()
       onSent?.()
     } catch (e) {
@@ -90,6 +110,7 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           ))}
         </div>
       )}
+      {usageOpen && <UsagePanel usage={open.meta.usage} model={open.meta.model} onClose={() => setUsageOpen(false)} />}
       <div className="composer">
         {attached.length > 0 && (
           <div className="attach">
@@ -101,11 +122,18 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
             ))}
           </div>
         )}
+        <div className="input-row">
+          {chip && (
+            <span className="cmd-chip" title={chip.description}>
+              <Slash /> {chip.name}
+              <button title="Remove" onClick={() => { setChip(null); ref.current?.focus() }}><X /></button>
+            </span>
+          )}
         <textarea
           ref={ref}
           rows={1}
           value={text}
-          placeholder={placeholder ?? (waiting ? "Pick an option above, or say something else…" : "Message Trellis…")}
+          placeholder={chip ? (chip.argumentHint || "Add details, or press Enter to run it") : (placeholder ?? (waiting ? "Pick an option above, or say something else…" : "Message Trellis…"))}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (menuOpen) {
@@ -126,12 +154,18 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
                 return
               }
             }
+            if (e.key === "Backspace" && chip && !text) {
+              e.preventDefault()
+              setChip(null)
+              return
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void send()
             }
           }}
         />
+        </div>
         <div className="composer-row">
           <span className="pill" title="Stored in Trellis's private folder, not in your repo"><Lock /> Private</span>
           <span className="pill">
@@ -155,10 +189,49 @@ export function Composer({ placeholder, onSent }: { placeholder?: string; onSent
           {running ? (
             <button className="send stop" title="Stop" onClick={() => client.call("session.stop", { sessionId: open.meta.id })}><Stop /></button>
           ) : (
-            <button className="send" title="Send" disabled={sending || (!text.trim() && !attached.length)} onClick={() => void send()}><Send /></button>
+            <button className="send" title="Send" disabled={sending || (!text.trim() && !attached.length && !chip)} onClick={() => void send()}><Send /></button>
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function UsagePanel({ usage, model, onClose }: { usage?: SessionUsage; model: string; onClose: () => void }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    window.addEventListener("keydown", h)
+    return () => window.removeEventListener("keydown", h)
+  }, [onClose])
+  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n))
+  const total = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
+  const part = (n: number) => (total ? `${(n / total) * 100}%` : "0%")
+  return (
+    <div className="usage-panel">
+      <div className="usage-head">
+        <b>Usage this session</b>
+        <button title="Close" onClick={onClose}><X /></button>
+      </div>
+      {usage && usage.runs ? (
+        <>
+          <div className="usage-cost">${usage.costUsd.toFixed(usage.costUsd < 1 ? 4 : 2)}<span>estimated cost</span></div>
+          <div className="usage-bar">
+            <i style={{ width: part(usage.input), background: "var(--info)" }} />
+            <i style={{ width: part(usage.output), background: "var(--success)" }} />
+            <i style={{ width: part(usage.cacheRead), background: "var(--amber)" }} />
+            <i style={{ width: part(usage.cacheWrite), background: "hsl(var(--muted-foreground))" }} />
+          </div>
+          <div className="usage-grid">
+            <span><i style={{ background: "var(--info)" }} />Input</span><b>{k(usage.input)}</b>
+            <span><i style={{ background: "var(--success)" }} />Output</span><b>{k(usage.output)}</b>
+            <span><i style={{ background: "var(--amber)" }} />Cache read</span><b>{k(usage.cacheRead)}</b>
+            <span><i style={{ background: "hsl(var(--muted-foreground))" }} />Cache write</span><b>{k(usage.cacheWrite)}</b>
+          </div>
+          <div className="usage-foot">{usage.runs} run{usage.runs === 1 ? "" : "s"} · {usage.turns} agent turns · {usage.seconds}s · {MODELS.find((m) => m.id === model)?.label ?? model}</div>
+        </>
+      ) : (
+        <div className="usage-foot">Nothing has been sent to the agent in this session yet.</div>
+      )}
     </div>
   )
 }

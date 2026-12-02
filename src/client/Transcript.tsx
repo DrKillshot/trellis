@@ -160,7 +160,16 @@ export function Transcript() {
               const names = it.selection?.length ?? 0
               return (
                 <div key={it.id} className="msg-user">
-                  {it.text || <span className="muted">(selection)</span>}
+                  {(() => {
+                    const m = /^\/([a-z][\w:.-]*)(?:\s+([\s\S]*))?$/i.exec(it.text)
+                    if (!m) return it.text || <span className="muted">(selection)</span>
+                    return (
+                      <>
+                        <span className="msg-chip">/{m[1]}</span>
+                        {m[2]}
+                      </>
+                    )
+                  })()}
                   {(names > 0 || it.hasImage) && (
                     <div className="att"><Target /> {names ? `${names} selected` : "canvas"}{it.hasImage ? " · screenshot attached" : ""}</div>
                   )}
@@ -170,7 +179,11 @@ export function Transcript() {
             case "assistant":
               return <div key={it.id} className="msg-assistant"><Md text={it.text} /></div>
             case "note":
-              return <div key={it.id} className={cx("note-row", it.tone)}>{it.text}</div>
+              return it.text.includes("\n") ? (
+                <div key={it.id} className="note-card"><Md text={it.text} /></div>
+              ) : (
+                <div key={it.id} className={cx("note-row", it.tone)}>{it.text}</div>
+              )
             case "decision":
               return <DecisionCard key={it.id} item={it} sessionId={open.meta.id} busy={running} />
             case "record":

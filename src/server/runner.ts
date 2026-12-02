@@ -134,7 +134,7 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
     prompt,
     options: {
       cwd: s.projectPath,
-      ...(s.meta.started ? { resume: s.meta.id } : { sessionId: s.meta.id }),
+      ...(s.meta.started && !s.meta.fresh ? { resume: s.meta.agentId ?? s.meta.id } : { sessionId: s.meta.agentId ?? s.meta.id }),
       ...(s.meta.model && s.meta.model !== "default" ? { model: s.meta.model } : {}),
       systemPrompt: { type: "preset", preset: "claude_code", append: systemPrompt(s.meta.mode, project?.name ?? "project") },
       settingSources: ["user", "project", "local"],
@@ -193,6 +193,7 @@ export const claudeRunner: Runner = async (hub: Hub, s: SessionState, input) => 
         }
       }
     } else if (msg.type === "result") {
+      await hub.addUsage(s, { costUsd: msg.total_cost_usd, usage: msg.usage as any, turns: msg.num_turns, ms: msg.duration_ms })
       if (msg.subtype !== "success") throw new Error(("errors" in msg && Array.isArray(msg.errors) && msg.errors[0]) || "The run ended with an error")
     }
   }

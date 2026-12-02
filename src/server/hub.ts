@@ -281,10 +281,36 @@ export class Hub {
     s.queued = s.queued ? { ...input, text: s.queued.text + "\n\n" + input.text, shown: (s.queued.shown ?? s.queued.text) + "\n\n" + (input.shown ?? input.text) } : input
     await this.note(s, "Your review is queued. The agent will get it as soon as it finishes what it is doing.")
   }
+  /** Adds one run's cost and tokens to the session's running total. */
+  async addUsage(s: SessionState, r: { costUsd?: number; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }; turns?: number; ms?: number }) {
+    const u = s.meta.usage ?? { costUsd: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, turns: 0, runs: 0, seconds: 0 }
+    await this.patchMeta(s, {
+      usage: {
+        costUsd: u.costUsd + (r.costUsd ?? 0),
+        input: u.input + (r.usage?.input_tokens ?? 0),
+        output: u.output + (r.usage?.output_tokens ?? 0),
+        cacheRead: u.cacheRead + (r.usage?.cache_read_input_tokens ?? 0),
+        cacheWrite: u.cacheWrite + (r.usage?.cache_creation_input_tokens ?? 0),
+        turns: u.turns + (r.turns ?? 0),
+        runs: u.runs + 1,
+        seconds: u.seconds + Math.round((r.ms ?? 0) / 1000),
+      },
+    })
+  }
+
+  /** Commands Trellis answers itself, without sending anything to the agent. */
+  async command(sessionId: string, name: string) {
+    const s = await this.load(sessionId)
+    if (name === "clear") {
+      if (s.meta.status === "running") throw new Error("The agent is still working. Stop it first.")
+      await this.patchMeta(s, { agentId: uid(), fresh: true })
+      await this.note(s, "Context cleared")
+    } else throw new Error(`Unknown command /${name}`)
+  }
   private async settle(s: SessionState, status: SessionMeta["status"]) {
     const open = s.transcript.some((i) => (i.kind === "decision" && i.status === "open") || (i.kind === "permission" && i.status === "pending"))
     const lastCheck = await snapshot(s.projectPath)
-    await this.patchMeta(s, { status: open && status === "done" ? "waiting" : status, started: s.meta.started || status !== "failed", lastCheck: s.meta.mode === "build" ? lastCheck : s.meta.lastCheck })
+    await this.patchMeta(s, { status: open && status === "done" ? "waiting" : status, started: s.meta.started || status !== "failed", ...(status !== "failed" && s.meta.fresh ? { fresh: false } : {}), lastCheck: s.meta.mode === "build" ? lastCheck : s.meta.lastCheck })
   }
   stop(sessionId: string) {
     const s = this.sessions.get(sessionId)

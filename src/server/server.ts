@@ -105,6 +105,7 @@ export function startServer(opts: ServerOptions) {
         .catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
     },
+    "session.command": (p) => hub.command(p.sessionId, String(p.name)),
     "session.stop": (p) => hub.stop(p.sessionId),
     "commands.list": async (p) => {
       const s = await hub.load(p.sessionId)
