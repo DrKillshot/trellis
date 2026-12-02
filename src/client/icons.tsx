@@ -33,3 +33,4 @@ export const Logo = ({ big }: { big?: boolean }) => (
     <path d="M6 5v14M12 5v14M18 5v14M4 9h16M4 15h16" />
   </svg>
 )
+export const PanelLeft = () => <I><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></I>

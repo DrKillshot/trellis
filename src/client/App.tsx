@@ -12,6 +12,16 @@ export function App() {
   const connected = useStore((s) => s.connected)
   const toasts = useStore((s) => s.toasts)
   useEffect(() => client.connect(), [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault()
+        useStore.getState().toggleSidebar()
+      }
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [])
   return (
     <div className="app">
       <Sidebar route={route} />

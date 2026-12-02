@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import { relativeTime } from "../shared/time"
 import { client } from "./ws"
 import { openFolder } from "./FolderDialog"
-import { Chevron, Folder, Gear, Log, Logo, Plus, Trash } from "./icons"
+import { Chevron, Folder, Gear, Log, Logo, PanelLeft, Plus, Trash } from "./icons"
 import { go, href, type Route } from "./router"
 import { rememberProject, useStore } from "./store"
 import { cx } from "./util"
 
 export function Sidebar({ route }: { route: Route }) {
-  const { projects, sessions, connected, currentProject } = useStore()
+  const { projects, sessions, connected, currentProject, sidebarOpen, toggleSidebar } = useStore()
   const [menu, setMenu] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const routeProject = "projectId" in route ? route.projectId : null
@@ -42,6 +42,18 @@ export function Sidebar({ route }: { route: Route }) {
     if (activeSession === id && current) go(href.project(current.id))
   }
 
+  if (!sidebarOpen)
+    return (
+      <aside className="sidebar rail">
+        <button className="icon-btn" title="Show sidebar (Ctrl/Cmd+B)" onClick={toggleSidebar}><PanelLeft /></button>
+        <button className="icon-btn" title="New design session" disabled={!current} onClick={newSession}><Plus /></button>
+        <span className="grow" />
+        <a className="icon-btn" href={current ? href.decisions(current.id) : "#"} title="Decision log"><Log /></a>
+        <a className="icon-btn" href={href.settings()} title="Settings"><Gear /></a>
+        <span className={cx("conn", !connected && "off")} title={connected ? "Connected" : "Reconnecting…"}><span className="dot" /></span>
+      </aside>
+    )
+
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
@@ -50,6 +62,9 @@ export function Sidebar({ route }: { route: Route }) {
         </a>
         <button className="icon-btn" title="New design session" disabled={!current} onClick={newSession}>
           <Plus />
+        </button>
+        <button className="icon-btn" title="Hide sidebar (Ctrl/Cmd+B)" onClick={toggleSidebar}>
+          <PanelLeft />
         </button>
       </div>
       <div className="proj-switch" ref={box}>

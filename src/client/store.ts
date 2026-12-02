@@ -28,6 +28,8 @@ interface State {
   attached: string[]
   reviewing: string | null
   folderDialog: boolean
+  sidebarOpen: boolean
+  toggleSidebar: () => void
   review: ReviewView | null
   reviewSince: "all" | "review"
   loadReview: (since?: "all" | "review") => Promise<void>
@@ -63,6 +65,12 @@ export const useStore = create<State>((set, get) => ({
   attached: [],
   reviewing: null,
   folderDialog: false,
+  sidebarOpen: (() => { try { return localStorage.getItem("trellis.sidebar") !== "closed" } catch { return true } })(),
+  toggleSidebar: () => {
+    const open = !get().sidebarOpen
+    try { localStorage.setItem("trellis.sidebar", open ? "open" : "closed") } catch { /* private mode */ }
+    set({ sidebarOpen: open })
+  },
   review: null,
   reviewSince: "all",
   currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),

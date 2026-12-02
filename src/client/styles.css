@@ -95,7 +95,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .canvas-pane .excalidraw { --color-surface-lowest: transparent; }
 .canvas-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; pointer-events: none; }
 .canvas-bar > * { pointer-events: auto; }
-.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); font-size: 12.5px; box-shadow: 0 4px 16px rgb(0 0 0 / .3); }
+.chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); font-size: 12.5px; box-shadow: 0 4px 16px rgb(0 0 0 / .3); }
 .chip.amber { border-color: rgb(255 186 99 / .45); color: var(--amber); }
 .chip button { color: inherit; font-weight: 600; }
 .chip button:hover { text-decoration: underline; }
@@ -157,7 +157,9 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-weight: 500; }
 .badge.ok { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .perm { display: flex; align-items: center; gap: 10px; }
-.perm code { font-family: var(--mono); font-size: 12px; background: hsl(var(--foreground) / .07); padding: 2px 6px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; display: inline-block; vertical-align: bottom; }
+.perm > .grow { min-width: 0; }
+.perm code { font-family: var(--mono); font-size: 12px; background: hsl(var(--foreground) / .07); padding: 4px 8px; border-radius: 6px; display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.perm .badge, .perm .btn { flex: none; }
 .change-card { display: flex; align-items: center; gap: 10px; border: 1px solid rgb(255 186 99 / .4); background: rgb(255 186 99 / .07); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
 
 /* ---------- composer ---------- */
@@ -407,3 +409,7 @@ table.diff tr.cm-row > td { padding: 8px 12px 10px 76px; background: hsl(var(--b
 .cm .md p { margin: 0 0 6px; }
 .cm .md pre { margin: 6px 0; max-width: 100%; overflow-x: auto; }
 .cm-text, .cm-msg div.cm-md { white-space: normal; }
+
+.sidebar.rail { width: 44px; align-items: center; padding: 8px 0; gap: 4px; }
+.sidebar.rail .conn { margin: 8px 0 4px; }
+.sidebar { transition: width .15s ease; }
