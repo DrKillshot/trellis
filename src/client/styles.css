@@ -316,8 +316,8 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .review-empty b { color: hsl(var(--foreground)); font-size: 14px; }
 .review-group h4 { margin: 0 0 6px 2px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: hsl(var(--muted-foreground)); text-transform: uppercase; }
 .review-group { display: flex; flex-direction: column; gap: 8px; }
-.add { color: var(--success); font-weight: 600; }
-.del { color: #f87171; font-weight: 600; }
+.stat-add { color: var(--success); font-weight: 600; }
+.stat-del { color: #f87171; font-weight: 600; }
 .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--info); }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--info); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
@@ -386,3 +386,19 @@ table.diff tr.cm-row > td { padding: 8px 12px 10px 76px; background: hsl(var(--b
 .cm { position: sticky; left: 76px; }
 .cm-row .cm { width: min(560px, calc(100cqw - 100px)); }
 .rf-scroll { container-type: inline-size; }
+
+/* syntax colours (dark, muted so the red and green rows stay readable) */
+.hljs-comment, .hljs-quote { color: #7d8590; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: #ff7b9c; }
+.hljs-string, .hljs-regexp, .hljs-addition { color: #a5d6a7; }
+.hljs-number, .hljs-symbol, .hljs-bullet { color: #f2b872; }
+.hljs-title, .hljs-title.function_, .hljs-section { color: #82aaff; }
+.hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-class .hljs-title { color: #ffd479; }
+.hljs-attr, .hljs-attribute, .hljs-property, .hljs-variable, .hljs-params { color: #7fdbca; }
+.hljs-meta, .hljs-tag, .hljs-name, .hljs-selector-class, .hljs-selector-id { color: #c792ea; }
+.hljs-subst { color: inherit; }
+.hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: 700; }
+.rf-head .hide { opacity: 0; flex: none; }
+.rf-head:hover .hide { opacity: 1; }
+.review-hidden { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; color: hsl(var(--muted-foreground)); border-bottom: 1px solid hsl(var(--border)); }
+.review-hidden .pill button { margin-left: 5px; opacity: .7; }

@@ -150,3 +150,21 @@ test("review is queued while the agent is running", async () => {
   expect(r.queued).toBe(true)
   await until(() => (hub as any).sessions.get(sid).transcript.some((i: any) => i.kind === "tool" && i.label === "Replied to a review comment" && i.status === "done"))
 })
+
+test("ignore hides a folder for the project; reset starts from now", async () => {
+  const pid = (globalThis as any).__rproj as string
+  const meta = await rpc("sessions.create", { projectId: pid })
+  const sid = meta.id
+  mkdirSync(join(proj, ".tool/x"), { recursive: true })
+  writeFileSync(join(proj, ".tool/x/a.json"), "{}\n")
+  writeFileSync(join(proj, "keep.ts"), "export {}\n")
+  let v = await rpc("review.get", { sessionId: sid })
+  expect(v.files.map((f: any) => f.path).sort()).toEqual([".tool/x/a.json", "keep.ts"])
+  await rpc("review.ignore", { sessionId: sid, pattern: ".tool", on: true })
+  v = await rpc("review.get", { sessionId: sid })
+  expect(v.files.map((f: any) => f.path)).toEqual(["keep.ts"])
+  expect([v.hidden, v.ignored]).toEqual([1, [".tool"]])
+  await rpc("review.reset", { sessionId: sid })
+  expect((await rpc("review.get", { sessionId: sid })).files).toEqual([])
+  await rpc("review.ignore", { sessionId: sid, pattern: ".tool", on: false })
+})

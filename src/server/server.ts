@@ -141,6 +141,8 @@ export function startServer(opts: ServerOptions) {
     "review.delete": (p) => hub.review.deleteComment(p.sessionId, p.id),
     "review.reply": (p) => hub.review.replyComment(p.sessionId, p.id, String(p.text ?? "")),
     "review.viewed": (p) => hub.review.setViewed(p.sessionId, String(p.path), !!p.viewed),
+    "review.ignore": (p) => hub.review.setIgnored(p.sessionId, String(p.pattern), !!p.on),
+    "review.reset": async (p) => hub.review.resetBase(await hub.load(p.sessionId)),
     "review.send": (p) => hub.review.send(p.sessionId, typeof p.note === "string" ? p.note : undefined),
     "settings.get": () => hub.settings(),
     "settings.set": (p) => hub.setSettings(p),

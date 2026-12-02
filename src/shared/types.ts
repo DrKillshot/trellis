@@ -217,4 +217,7 @@ export interface ReviewView {
   boxes: { id: string; label: string }[]
   comments: ReviewComment[]
   pending: number
+  /** Folders the engineer chose to hide, and how many changed files that hides. */
+  ignored: string[]
+  hidden: number
 }

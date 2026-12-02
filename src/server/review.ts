@@ -7,7 +7,7 @@ import { locate, makeAnchor, parseDiff, snippet, type DiffFile } from "../shared
 import type { Decision, ReviewComment, ReviewFile, ReviewView } from "../shared/types"
 import type { Hub, SessionState } from "./hub"
 import { readJson, writeJson } from "./store"
-import { sessionDir } from "./paths"
+import { projectDir, sessionDir } from "./paths"
 
 const MAX_PATCH = 400_000
 
@@ -74,14 +74,23 @@ export class ReviewService {
   constructor(private hub: Hub) {}
   private file = (s: SessionState) => join(sessionDir(s.meta.projectId, s.meta.id), "review.json")
   private cache = new Map<string, ReviewState>()
+  private ignoreFile = (s: SessionState) => join(projectDir(s.meta.projectId), "review-ignore.json")
+  /** Hide (or show again) a folder or glob for every session of this project. */
+  async setIgnored(sessionId: string, pattern: string, on: boolean) {
+    const s = await this.hub.load(sessionId)
+    const cur = await readJson<string[]>(this.ignoreFile(s), [])
+    const next = on ? [...new Set([...cur, pattern])] : cur.filter((x) => x !== pattern)
+    await writeJson(this.ignoreFile(s), next)
+    this.dirty(s)
+  }
 
   private async state(s: SessionState): Promise<ReviewState> {
     const hit = this.cache.get(s.meta.id)
     if (hit) return hit
     let st = await readJson<ReviewState | null>(this.file(s), null)
     if (!st) {
-      // Sessions from before reviews existed: start from the commit they were last checked at, else from now.
-      st = { base: s.meta.lastCheck?.head ?? (await snapshotTree(s.projectPath)), lastReview: null, comments: [], viewed: {} }
+      // Sessions from before reviews existed: start from now. Anything already on disk is not the agent's.
+      st = { base: await snapshotTree(s.projectPath), lastReview: null, comments: [], viewed: {} }
       await writeJson(this.file(s), st)
     }
     this.cache.set(s.meta.id, st)
@@ -115,10 +124,12 @@ export class ReviewService {
     const s = await this.hub.load(sessionId)
     const st = await this.state(s)
     const cur = await snapshotTree(s.projectPath)
-    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0 }
+    const ignored = await readJson<string[]>(this.ignoreFile(s), [])
+    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0, ignored, hidden: 0 }
     if (!cur) return empty
     const from = since === "review" && st.lastReview ? st.lastReview : st.base
-    const all = from ? await diffFiles(s.projectPath, from, cur) : []
+    const every = from ? await diffFiles(s.projectPath, from, cur) : []
+    const all = every.filter((f) => !matchesAny(ignored, f.path))
     // Comments always follow the whole change, even while the list shows only the latest round.
     const whole = since === "all" || !st.base ? all : await diffFiles(s.projectPath, st.base, cur)
     const nodes = extractGraph(s.elements).nodes
@@ -138,7 +149,7 @@ export class ReviewService {
       }
     }
     if (moved) await writeJson(this.file(s), st)
-    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: st.comments, pending: st.comments.filter((c) => c.status === "pending").length }
+    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: st.comments, pending: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: every.length - all.length }
   }
 
   async addComment(sessionId: string, p: { file: string; line: number; side: "new" | "old"; text: string; decisionId?: string }) {

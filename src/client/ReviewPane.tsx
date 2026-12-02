@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { DiffLine } from "../shared/diffparse"
 import type { Decision, ReviewComment, ReviewFile } from "../shared/types"
+import { highlightLine, languageFor, loadLanguage } from "./highlight"
 import { Chevron, Plus, Trash } from "./icons"
 import { useStore } from "./store"
 import { cx } from "./util"
@@ -102,13 +103,23 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
           <button className={cx(since === "review" && "on")} disabled={!review.hasLastReview} onClick={() => void loadReview("review")} title={review.hasLastReview ? "Only what changed after you last sent a review" : "Send a review first"}>Since last review</button>
         </div>
         <span className="grow" />
+        <button className="link" title="Treat what is on disk right now as the starting point. Everything before this disappears from the list." onClick={() => confirm("Start the review from now? Changes made so far will no longer be listed.") && act(client.call("review.reset", { sessionId }))}>Reset baseline</button>
         {running && <span className="live"><i /> Agent is working</span>}
         <span className="muted small">
-          {review.files.length} file{review.files.length === 1 ? "" : "s"} · <b className="add">+{adds}</b> <b className="del">−{dels}</b>
+          {review.files.length} file{review.files.length === 1 ? "" : "s"} · <b className="stat-add">+{adds}</b> <b className="stat-del">−{dels}</b>
           {review.files.length > 0 && ` · ${viewedCount} viewed`}
         </span>
       </div>
 
+      {review.ignored.length > 0 && (
+        <div className="review-hidden">
+          Hidden:
+          {review.ignored.map((g) => (
+            <span key={g} className="pill">{g}<button title="Show again" onClick={() => act(client.call("review.ignore", { sessionId, pattern: g, on: false }))}>×</button></span>
+          ))}
+          {review.hidden > 0 && <span className="muted">{review.hidden} file{review.hidden === 1 ? "" : "s"}</span>}
+        </div>
+      )}
       <div className="review-body">
         {review.files.length === 0 && (
           <div className="review-empty">
@@ -155,6 +166,16 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
   const open = comments.filter((c) => c.status === "pending").length
   const rows = useMemo(() => file.hunks.flatMap((h): { header?: string; line?: DiffLine }[] => [{ header: h.header }, ...h.lines.map((line) => ({ line }))]), [file])
   const capped = !all && rows.length > ROW_CAP
+  const lang = languageFor(file.path)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let live = true
+    if (lang && !collapsed) void loadLanguage(lang).then(() => live && setReady(true))
+    return () => {
+      live = false
+    }
+  }, [lang, collapsed])
+  const lang2 = ready ? lang : null
   const label = file.status === "renamed" ? `${file.oldPath} → ${file.path}` : file.path
   const dir = label.includes("/") ? label.slice(0, label.lastIndexOf("/") + 1) : ""
   const base = label.slice(dir.length)
@@ -166,7 +187,8 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
         <span className={cx("rf-status", file.status)} title={file.status}>{file.status === "added" ? "A" : file.status === "deleted" ? "D" : file.status === "renamed" ? "R" : "M"}</span>
         <span className="rf-path"><span className="muted">{dir}</span>{base}</span>
         {open > 0 && <span className="pill amber">{open}</span>}
-        <span className="rf-stat"><b className="add">+{file.added}</b> <b className="del">−{file.removed}</b></span>
+        <button className="link hide" title="Hide a folder from this list for the whole project" onClick={(e) => { e.stopPropagation(); const first = file.path.split("/")[0]!; const def = file.path.includes("/") ? (first.startsWith(".") ? first : file.path.slice(0, file.path.lastIndexOf("/"))) : file.path; const g = prompt("Hide files in this folder or matching this pattern:", def); if (g?.trim()) p.act(client.call("review.ignore", { sessionId: p.sessionId, pattern: g.trim(), on: true })) }}>Hide</button>
+        <span className="rf-stat"><b className="stat-add">+{file.added}</b> <b className="stat-del">−{file.removed}</b></span>
         <label className="viewed" onClick={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={file.viewed} onChange={(e) => { setFolded(null); p.act(client.call("review.viewed", { sessionId: p.sessionId, path: file.path, viewed: e.target.checked })) }} /> Viewed
         </label>
@@ -184,7 +206,7 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
                     r.header ? (
                       <tr key={i} className="hunk"><td colSpan={4}>{r.header}</td></tr>
                     ) : (
-                      <Row key={i} file={file} line={r.line!} {...p} />
+                      <Row key={i} file={file} line={r.line!} lang={lang2} {...p} />
                     ),
                   )}
                 </tbody>
@@ -198,19 +220,20 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
   )
 }
 
-function Row({ file, line, ...p }: { file: ReviewFile; line: DiffLine } & CardProps) {
+function Row({ file, line, lang, ...p }: { file: ReviewFile; line: DiffLine; lang: string | null } & CardProps) {
   const side: "new" | "old" = line.kind === "del" ? "old" : "new"
   const n = side === "new" ? line.new! : line.old!
   const target: Target = { file: file.path, line: n, side }
   const here = (p.byFile.get(file.path) ?? []).filter((c) => !c.outdated && c.side === side && c.line === n)
   const composing = same(p.composer, target)
+  const html = useMemo(() => (lang ? highlightLine(line.text, lang) : null), [lang, line.text])
   return (
     <>
       <tr className={cx("ln", line.kind, here.length > 0 && "has")}>
         <td className="num">{line.old ?? ""}</td>
         <td className="num">{line.new ?? ""}</td>
         <td className="gut"><button title="Comment on this line" onClick={() => p.setComposer(composing ? null : target)}><Plus /></button></td>
-        <td className="code"><span className="sign">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}</span>{line.text || " "}</td>
+        <td className="code"><span className="sign">{line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}</span>{html !== null ? <span dangerouslySetInnerHTML={{ __html: html || " " }} /> : line.text || " "}</td>
       </tr>
       {(here.length > 0 || composing) && (
         <tr className="cm-row">
