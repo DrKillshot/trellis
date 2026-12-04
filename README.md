@@ -11,9 +11,18 @@ Design with Claude on a shared canvas. You and the agent talk through an Excalid
 
 Sessions are grouped by project (discovered from your Claude Code history) and you can have several per project. Everything is stored in a private folder (`~/.trellis`), not in your repo.
 
-## Run it
+## Install
 
-Requires [Bun](https://bun.sh) and a working Claude Code login (run `claude` once if unsure).
+Requires [Bun](https://bun.sh) (`curl -fsSL https://bun.sh/install | bash`) and a working Claude Code login (run `claude` once if unsure).
+
+```bash
+bun install -g @drkillshot/trellis
+cd your/project && trellis          # opens http://127.0.0.1:3210
+```
+
+Or without installing: `bunx @drkillshot/trellis`.
+
+## Run it from source
 
 ```bash
 bun install

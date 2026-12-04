@@ -1,5 +1,5 @@
 {
-  "name": "trellis",
+  "name": "@drkillshot/trellis",
   "version": "0.1.0",
   "description": "Design sessions with Claude on an Excalidraw canvas. Decisions are recorded, diagrams stay tied to the code.",
   "license": "MIT",
@@ -12,24 +12,53 @@
     "build": "bun scripts/prepare-assets.ts && vite build",
     "start": "bun src/server/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "prepack": "bun run build"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.334",
-    "@excalidraw/excalidraw": "^0.18.1",
-    "highlight.js": "^11.12.0",
-    "mermaid": "^12.4.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "highlight.js": "^11.12.0",
+    "mermaid": "^12.4.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
-  }
+    "vite": "^8.4.0",
+    "zustand": "^5.1.0"
+  },
+  "files": [
+    "bin",
+    "src/server",
+    "src/shared",
+    "dist",
+    "!**/*.test.ts",
+    "!src/server/__fixtures__",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "bun": ">=1.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DrKillshot/trellis.git"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "excalidraw",
+    "design",
+    "architecture",
+    "agent"
+  ]
 }

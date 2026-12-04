@@ -16,13 +16,18 @@ const flag = (name: string) => {
 if (args.includes("--help") || args.includes("-h")) {
   console.log(`Trellis: design with Claude on a shared canvas.
 
-Usage: trellis [path] [--port 3210] [--home ~/.trellis] [--no-open]
+Usage: trellis [path] [--port 3210] [--home ~/.trellis] [--no-open] [--version]
 
   path        Register this folder as a project (default: current folder)
   --port      Port to listen on (default 3210)
   --home      Where Trellis keeps its private data (default ~/.trellis)
   --no-open   Do not open the browser
 `)
+  process.exit(0)
+}
+if (args.includes("--version") || args.includes("-v")) {
+  const pkg = await Bun.file(join(import.meta.dir, "../../package.json")).json()
+  console.log(pkg.version)
   process.exit(0)
 }
 if (flag("home")) setHome(resolve(flag("home")!))

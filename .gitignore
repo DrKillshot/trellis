@@ -4,3 +4,4 @@ public/excalidraw-assets
 *.log
 .DS_Store
 .trellis-dev
+*.tgz
