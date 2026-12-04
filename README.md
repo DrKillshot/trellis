@@ -2,7 +2,7 @@
 
 Trellis is a local web app for designing software with Claude on an Excalidraw canvas. You and the agent talk through a diagram instead of paragraphs, and every decision gets written down.
 
-![A Trellis session: a decision card on the left, the architecture diagram on the right](https://raw.githubusercontent.com/DrKillshot/trellis/main/docs/screenshot.png)
+![A Trellis session: a decision card on the left, the architecture diagram on the right](docs/screenshot.png)
 
 ## Install
 
