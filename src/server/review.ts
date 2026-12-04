@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { extractGraph } from "../shared/graph"
 import { matchesAny } from "../shared/globs"
 import { locate, makeAnchor, parseDiff, snippet, type DiffFile } from "../shared/diffparse"
-import type { Decision, ReviewComment, ReviewFile, ReviewView } from "../shared/types"
+import type { BranchInfo, Decision, ReviewComment, ReviewFile, ReviewView } from "../shared/types"
 import type { Hub, SessionState } from "./hub"
 import { readJson, writeJson } from "./store"
 import { projectDir, sessionDir } from "./paths"
@@ -73,8 +73,34 @@ interface ReviewState {
   comments: ReviewComment[]
   /** path -> fingerprint of the diff when it was marked viewed. A new edit un-views the file. */
   viewed: Record<string, string>
+  /** The same for the branch view, whose diffs differ from the local ones. */
+  viewedBranch?: Record<string, string>
+  /** Base branch the engineer picked for the branch view; otherwise it is detected. */
+  baseBranch?: string
   /** Files the agent itself changed (Edit/Write, or a command that changed the tree). The rest of the disk is not its work. */
   touched?: string[]
+}
+
+/** The branch you are on, what it is compared with, and where the two split. */
+export async function branchInfo(cwd: string, pick?: string): Promise<BranchInfo> {
+  const head = await git(cwd, ["rev-parse", "--verify", "-q", "HEAD"])
+  const cur = (await git(cwd, ["branch", "--show-current"])).out.trim()
+  const name = cur || (head.ok ? `detached at ${head.out.trim().slice(0, 7)}` : "no commits yet")
+  const refs = await git(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes"])
+  const branches = refs.out.split("\n").filter((b) => b && !b.endsWith("/HEAD") && b !== "origin").slice(0, 80)
+  const info: BranchInfo = { name, base: null, mergeBase: null, onBase: false, branches }
+  if (!head.ok) return { ...info, error: "This repository has no commits yet." }
+  const exists = async (r: string) => (await git(cwd, ["rev-parse", "--verify", "-q", `${r}^{commit}`])).ok
+  const originHead = (await git(cwd, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])).out.trim()
+  const candidates = [pick, originHead, "origin/main", "origin/master", "main", "master", "develop"].filter((x): x is string => !!x)
+  let base: string | null = null
+  for (const c of candidates) if (await exists(c)) { base = c; break }
+  if (!base) return { ...info, error: "No base branch found (looked for origin/HEAD, main, master). Pick one." }
+  const mb = await git(cwd, ["merge-base", base, "HEAD"])
+  if (!mb.ok) return { ...info, base, error: `${base} and this branch share no history.` }
+  const mergeBase = mb.out.trim()
+  const onBase = !!cur && (cur === base || `origin/${cur}` === base || (await git(cwd, ["rev-parse", base])).out.trim() === head.out.trim())
+  return { ...info, base, mergeBase, onBase }
 }
 
 const sig = (f: DiffFile) => Bun.hash(JSON.stringify([f.status, f.oldPath, f.hunks])).toString(36)
@@ -141,12 +167,32 @@ export class ReviewService {
     return (await this.state(s)).comments.filter((c) => c.status === "pending").length
   }
 
-  async get(sessionId: string, since: "all" | "review" = "all", scope: "agent" | "all" = "agent"): Promise<ReviewView> {
+  /** The diff a comment belongs to: the agent's local changes, or the whole branch against its base. */
+  private async diffOf(s: SessionState, st: ReviewState, view: "local" | "branch", cur: string | null): Promise<{ files: DiffFile[]; info?: BranchInfo }> {
+    if (!cur) return { files: [] }
+    if (view === "branch") {
+      const info = await branchInfo(s.projectPath, st.baseBranch)
+      return { files: info.mergeBase ? await diffFiles(s.projectPath, info.mergeBase, cur) : [], info }
+    }
+    return { files: st.base ? await diffFiles(s.projectPath, st.base, cur) : [] }
+  }
+
+  async setBaseBranch(sessionId: string, branch: string | null) {
+    const s = await this.hub.load(sessionId)
+    const st = await this.state(s)
+    if (branch) st.baseBranch = branch
+    else delete st.baseBranch
+    st.viewedBranch = {}
+    await this.save(s, st)
+  }
+
+  async get(sessionId: string, since: "all" | "review" = "all", scope: "agent" | "all" = "agent", view: "local" | "branch" = "local"): Promise<ReviewView> {
     const s = await this.hub.load(sessionId)
     const st = await this.state(s)
     const cur = await snapshotTree(s.projectPath)
+    if (view === "branch") return this.getBranch(s, st, cur)
     const ignored = await readJson<string[]>(this.ignoreFile(s), [])
-    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0, ignored, hidden: 0, scope, others: 0 }
+    const empty: ReviewView = { git: false, since, hasLastReview: !!st.lastReview, files: [], boxes: [], comments: st.comments, pending: 0, ignored, hidden: 0, scope, view, others: 0 }
     if (!cur) return empty
     const from = since === "review" && st.lastReview ? st.lastReview : st.base
     const every = from ? await diffFiles(s.projectPath, from, cur) : []
@@ -161,7 +207,8 @@ export class ReviewService {
     const nodes = extractGraph(s.elements).nodes
     const files: ReviewFile[] = all.map((f) => ({ ...f, viewed: st.viewed[f.path] === sig(f), nodeIds: nodes.filter((n) => n.paths.length && matchesAny(n.paths, f.path)).map((n) => n.id) }))
     let moved = false
-    for (const c of st.comments) {
+    const mineComments = st.comments.filter((c) => c.view !== "branch")
+    for (const c of mineComments) {
       const f = whole.find((x) => x.path === c.file)
       const n = locate(f, c.side, c.line, c.anchor)
       const outdated = n === null
@@ -175,20 +222,48 @@ export class ReviewService {
       }
     }
     if (moved) await writeJson(this.file(s), st)
-    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: st.comments, pending: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: mine.length - all.length, scope, others }
+    return { git: true, since, hasLastReview: !!st.lastReview, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), comments: mineComments, pending: mineComments.filter((c) => c.status === "pending").length, pendingAll: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: mine.length - all.length, scope, view, others }
   }
 
-  async addComment(sessionId: string, p: { file: string; line: number; side: "new" | "old"; text: string; decisionId?: string }) {
+  /** Everything on this branch against its base branch (what the MR will show), plus uncommitted work. */
+  private async getBranch(s: SessionState, st: ReviewState, cur: string | null): Promise<ReviewView> {
+    const ignored = await readJson<string[]>(this.ignoreFile(s), [])
+    const comments = st.comments.filter((c) => c.view === "branch")
+    const base: ReviewView = { git: !!cur, since: "all", hasLastReview: false, files: [], boxes: [], comments, pending: 0, pendingAll: st.comments.filter((c) => c.status === "pending").length, ignored, hidden: 0, scope: "all", view: "branch", others: 0 }
+    if (!cur) return base
+    const { files: every, info } = await this.diffOf(s, st, "branch", cur)
+    const shown = every.filter((f) => !matchesAny(NOT_SOURCE, f.path) && !matchesAny(ignored, f.path))
+    const viewed = st.viewedBranch ?? {}
+    const nodes = extractGraph(s.elements).nodes
+    const files: ReviewFile[] = shown.map((f) => ({ ...f, viewed: viewed[f.path] === sig(f), nodeIds: nodes.filter((n) => n.paths.length && matchesAny(n.paths, f.path)).map((n) => n.id) }))
+    let moved = false
+    for (const c of comments) {
+      const n = locate(every.find((x) => x.path === c.file), c.side, c.line, c.anchor)
+      if (n !== null && n !== c.line) {
+        c.line = n
+        moved = true
+      }
+      if (!!c.outdated !== (n === null)) {
+        c.outdated = n === null
+        moved = true
+      }
+    }
+    if (moved) await writeJson(this.file(s), st)
+    return { ...base, files, boxes: nodes.map((n) => ({ id: n.id, label: n.label })), pending: comments.filter((c) => c.status === "pending").length, hidden: every.length - shown.length, branch: info }
+  }
+
+  async addComment(sessionId: string, p: { file: string; line: number; side: "new" | "old"; text: string; decisionId?: string; view?: "local" | "branch" }) {
     const s = await this.hub.load(sessionId)
     const st = await this.state(s)
     const text = String(p.text ?? "").trim()
     if (!text) throw new Error("Write a comment first")
     const cur = await snapshotTree(s.projectPath)
-    const files = st.base && cur ? await diffFiles(s.projectPath, st.base, cur) : []
+    const view = p.view === "branch" ? "branch" : "local"
+    const { files } = await this.diffOf(s, st, view, cur)
     const f = files.find((x) => x.path === p.file)
     const anchor = f ? makeAnchor(f, p.side, p.line) : null
     if (!anchor) throw new Error("That line has changed. Refresh and try again.")
-    const c: ReviewComment = { id: cid(), file: p.file, line: p.line, side: p.side, anchor, text, status: "pending", decisionId: p.decisionId || undefined, thread: [], createdAt: Date.now() }
+    const c: ReviewComment = { id: cid(), file: p.file, line: p.line, side: p.side, anchor, text, status: "pending", decisionId: p.decisionId || undefined, thread: [], createdAt: Date.now(), view }
     st.comments.push(c)
     await this.save(s, st)
     return c
@@ -219,14 +294,15 @@ export class ReviewService {
     c.status = "pending"
     await this.save(s, st)
   }
-  async setViewed(sessionId: string, path: string, viewed: boolean) {
+  async setViewed(sessionId: string, path: string, viewed: boolean, view: "local" | "branch" = "local") {
     const s = await this.hub.load(sessionId)
     const st = await this.state(s)
-    if (!viewed) delete st.viewed[path]
+    const map = view === "branch" ? (st.viewedBranch ??= {}) : st.viewed
+    if (!viewed) delete map[path]
     else {
       const cur = await snapshotTree(s.projectPath)
-      const f = st.base && cur ? (await diffFiles(s.projectPath, st.base, cur)).find((x) => x.path === path) : undefined
-      if (f) st.viewed[path] = sig(f)
+      const f = (await this.diffOf(s, st, view, cur)).files.find((x) => x.path === path)
+      if (f) map[path] = sig(f)
     }
     await this.save(s, st)
   }
@@ -249,9 +325,12 @@ export class ReviewService {
     const pending = st.comments.filter((c) => c.status === "pending")
     if (!pending.length) throw new Error("No pending comments")
     const cur = await snapshotTree(s.projectPath)
-    const files = st.base && cur ? await diffFiles(s.projectPath, st.base, cur) : []
+    // Each comment is explained from the diff it was written against.
+    const local = (await this.diffOf(s, st, "local", cur)).files
+    const branch = pending.some((c) => c.view === "branch") ? (await this.diffOf(s, st, "branch", cur)).files : []
+    const files = local
     const decisions = await this.hub.decisions(s.meta.projectId)
-    const text = composeReview(pending, files, decisions, note)
+    const text = composeReview(pending, files, decisions, note, branch)
     const now = Date.now()
     for (const c of pending) {
       c.status = "sent"
@@ -266,7 +345,7 @@ export class ReviewService {
   }
 }
 
-export function composeReview(comments: ReviewComment[], files: DiffFile[], decisions: Decision[], note?: string): string {
+export function composeReview(comments: ReviewComment[], files: DiffFile[], decisions: Decision[], note?: string, branchFiles: DiffFile[] = []): string {
   const out: string[] = [
     `Code review from the engineer: ${comments.length} comment${comments.length === 1 ? "" : "s"} on your changes.${note?.trim() ? `\n\n${note.trim()}` : ""}`,
     "",
@@ -274,7 +353,7 @@ export function composeReview(comments: ReviewComment[], files: DiffFile[], deci
     "",
   ]
   comments.forEach((c, i) => {
-    const f = files.find((x) => x.path === c.file)
+    const f = (c.view === "branch" ? branchFiles : files).find((x) => x.path === c.file)
     const snip = f && !c.outdated ? snippet(f, c.side, c.line) : c.anchor.text
     out.push(`### ${i + 1}. [${c.id}] ${c.file}:${c.line}${c.side === "old" ? " (a removed line)" : ""}${c.outdated ? " (the code has changed since)" : ""}`)
     out.push("```", snip, "```")

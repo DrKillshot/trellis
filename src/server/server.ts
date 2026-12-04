@@ -148,12 +148,13 @@ export function startServer(opts: ServerOptions) {
       void hub.send(p.sessionId, { text: "The design is approved. Build it from the canvas and the decisions. Start with the first box and keep edits focused.", shown: "Build from this design", selection: [] }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
     },
-    "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all", p.scope === "all" ? "all" : "agent"),
+    "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all", p.scope === "all" ? "all" : "agent", p.view === "branch" ? "branch" : "local"),
     "review.add": (p) => hub.review.addComment(p.sessionId, p),
     "review.edit": (p) => hub.review.editComment(p.sessionId, p.id, p),
     "review.delete": (p) => hub.review.deleteComment(p.sessionId, p.id),
     "review.reply": (p) => hub.review.replyComment(p.sessionId, p.id, String(p.text ?? "")),
-    "review.viewed": (p) => hub.review.setViewed(p.sessionId, String(p.path), !!p.viewed),
+    "review.viewed": (p) => hub.review.setViewed(p.sessionId, String(p.path), !!p.viewed, p.view === "branch" ? "branch" : "local"),
+    "review.base": (p) => hub.review.setBaseBranch(p.sessionId, typeof p.branch === "string" && p.branch ? p.branch : null),
     "review.ignore": (p) => hub.review.setIgnored(p.sessionId, String(p.pattern), !!p.on),
     "review.reset": async (p) => hub.review.resetBase(await hub.load(p.sessionId)),
     "review.send": (p) => hub.review.send(p.sessionId, typeof p.note === "string" ? p.note : undefined),

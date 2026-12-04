@@ -233,6 +233,21 @@ export interface ReviewComment {
   thread: ThreadMsg[]
   createdAt: number
   sentAt?: number
+  /** Which view it was written in: "branch" is the whole-branch diff, anything else the agent's local changes. */
+  view?: "local" | "branch"
+}
+
+export interface BranchInfo {
+  /** The branch you are on, or a short commit id when detached. */
+  name: string
+  /** What it is compared with, and the commit the two split at. */
+  base: string | null
+  mergeBase: string | null
+  /** You are on the base branch itself, so only uncommitted work differs. */
+  onBase: boolean
+  /** Local and remote branches to pick a base from. */
+  branches: string[]
+  error?: string
 }
 
 export interface ReviewFile extends DiffFile {
@@ -251,6 +266,11 @@ export interface ReviewView {
   ignored: string[]
   hidden: number
   scope: "agent" | "all"
+  view: "local" | "branch"
+  /** Only in the branch view. */
+  branch?: BranchInfo
+  /** Pending comments in both views, since one review sends them all. */
+  pendingAll?: number
   /** Changed files on disk that the agent did not touch (not listed in the agent scope). */
   others: number
 }

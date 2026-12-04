@@ -35,6 +35,9 @@ interface State {
   toggleSidebar: () => void
   review: ReviewView | null
   reviewSince: "all" | "review"
+  /** "local" = what the agent changed; "branch" = the whole branch against its base, like the MR. */
+  reviewView: "local" | "branch"
+  setReviewView: (v: "local" | "branch") => void
   loadReview: (since?: "all" | "review") => Promise<void>
   currentProject: string | null
   loadProjects: () => Promise<void>
@@ -78,6 +81,17 @@ export const useStore = create<State>((set, get) => ({
   },
   review: null,
   reviewSince: "all",
+  reviewView: "local",
+  setReviewView(v) {
+    const id = get().open?.meta.id
+    try {
+      if (id) localStorage.setItem(`trellis.reviewView.${id}`, v)
+    } catch {
+      /* private mode */
+    }
+    set({ reviewView: v, review: null })
+    void get().loadReview()
+  },
   currentProject: (() => { try { return localStorage.getItem("trellis.project") } catch { return null } })(),
   async loadProjects() {
     const [projects, settings] = await Promise.all([client.call<ProjectInfo[]>("projects.list"), client.call<Settings>("settings.get")])
@@ -89,7 +103,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: { ...s.sessions, [projectId]: list } }))
   },
   async openSession(sessionId) {
-    set({ openLoading: true, changes: null, review: null, reviewSince: "all", attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
+    set({ openLoading: true, changes: null, review: null, reviewSince: "all", reviewView: (() => { try { return localStorage.getItem(`trellis.reviewView.${sessionId}`) === "branch" ? "branch" : "local" } catch { return "local" } })(), attached: [], reviewing: null, activity: { nodeIds: [], files: [], warnings: [] } })
     try {
       const data = await client.call<OpenSession>("sessions.open", { sessionId })
       set({ open: data, openLoading: false })
@@ -106,8 +120,9 @@ export const useStore = create<State>((set, get) => ({
     const want = since ?? get().reviewSince
     if (since) set({ reviewSince: since })
     try {
-      const r = await client.call<ReviewView>("review.get", { sessionId: open.meta.id, since: want })
-      if (get().open?.meta.id === open.meta.id && get().reviewSince === want) set({ review: r })
+      const view = get().reviewView
+      const r = await client.call<ReviewView>("review.get", { sessionId: open.meta.id, since: want, view })
+      if (get().open?.meta.id === open.meta.id && get().reviewSince === want && get().reviewView === view) set({ review: r })
     } catch {
       /* not connected */
     }

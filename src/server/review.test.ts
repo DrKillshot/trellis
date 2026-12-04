@@ -194,3 +194,43 @@ test("edits already in the transcript count as the agent's (sessions from before
   const v = await rpc("review.get", { sessionId: sid })
   expect(v.files.map((f: any) => f.path)).toEqual(["src/old.ts"])
 })
+
+test("the branch view shows the whole branch against its base, and comments work there", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rv-branch-"))
+  const sh = (c: string) => Bun.spawnSync(["sh", "-c", c], { cwd: dir })
+  sh("git init -q -b main && git config user.email t@t && git config user.name t")
+  writeFileSync(join(dir, "a.ts"), "export const a = 1\n")
+  sh("git add -A && git commit -qm base")
+  sh("git checkout -q -b feature/retry")
+  writeFileSync(join(dir, "a.ts"), "export const a = 2\nexport const b = 3\n")
+  writeFileSync(join(dir, "c.ts"), "export const c = 1\n")
+  sh("git add -A && git commit -qm feature") // committed on the branch, before the session baseline
+  writeFileSync(join(dir, "c.ts"), "export const c = 9\n") // uncommitted
+
+  const proj = await rpc("projects.add", { path: dir })
+  const sid = (await rpc("sessions.create", { projectId: proj.id })).id
+  const local = await rpc("review.get", { sessionId: sid })
+  expect(local.files.length).toBe(0) // the agent has done nothing yet
+  const br = await rpc("review.get", { sessionId: sid, view: "branch" })
+  expect(br.branch.name).toBe("feature/retry")
+  expect(br.branch.base).toBe("main")
+  expect(br.branch.onBase).toBe(false)
+  expect(br.files.map((f: any) => f.path).sort()).toEqual(["a.ts", "c.ts"])
+  expect(br.branch.branches).toContain("main")
+
+  const f = br.files.find((x: any) => x.path === "c.ts")
+  const line = f.hunks[0].lines.find((l: any) => l.kind === "add")
+  const c = await rpc("review.add", { sessionId: sid, view: "branch", file: "c.ts", line: line.new, side: "new", text: "why 9?" })
+  expect(c.view).toBe("branch")
+  expect((await rpc("review.get", { sessionId: sid, view: "branch" })).comments.length).toBe(1)
+  expect((await rpc("review.get", { sessionId: sid })).comments.length).toBe(0) // kept out of the local view
+  expect((await rpc("review.get", { sessionId: sid })).pendingAll).toBe(1)
+
+  await rpc("review.viewed", { sessionId: sid, view: "branch", path: "a.ts", viewed: true })
+  expect((await rpc("review.get", { sessionId: sid, view: "branch" })).files.find((x: any) => x.path === "a.ts").viewed).toBe(true)
+
+  // on the base branch itself only uncommitted work differs
+  sh("git stash -q && git checkout -q main && git stash pop -q")
+  const onMain = await rpc("review.get", { sessionId: sid, view: "branch" })
+  expect(onMain.branch.onBase).toBe(true)
+})

@@ -22,6 +22,8 @@ const same = (a: Target | null, b: Target) => !!a && a.file === b.file && a.line
 export default function ReviewPane({ sessionId }: { sessionId: string }) {
   const review = useStore((s) => s.review)
   const since = useStore((s) => s.reviewSince)
+  const view = useStore((s) => s.reviewView)
+  const setView = useStore((s) => s.setReviewView)
   const loadReview = useStore((s) => s.loadReview)
   const running = useStore((s) => s.open?.meta.status === "running")
   const toast = useStore((s) => s.toast)
@@ -95,22 +97,47 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
     }
   }
 
-  const props = { decisions, composer, setComposer, act, sessionId, byFile }
+  const props = { decisions, composer, setComposer, act, sessionId, byFile, view }
   return (
     <div className="review">
       <div className="review-head">
         <div className="seg">
-          <button className={cx(since === "all" && "on")} onClick={() => void loadReview("all")}>All changes</button>
-          <button className={cx(since === "review" && "on")} disabled={!review.hasLastReview} onClick={() => void loadReview("review")} title={review.hasLastReview ? "Only what changed after you last sent a review" : "Send a review first"}>Since last review</button>
+          <button className={cx(view === "local" && "on")} onClick={() => view !== "local" && setView("local")} title="What the agent changed in this session">Agent changes</button>
+          <button className={cx(view === "branch" && "on")} onClick={() => view !== "branch" && setView("branch")} title="Everything on this branch against its base: what the MR will show">Whole branch</button>
         </div>
         <span className="grow" />
-        <button className="link" title="Treat what is on disk right now as the starting point. Everything before this disappears from the list." onClick={() => confirm("Start the review from now? Changes made so far will no longer be listed.") && act(client.call("review.reset", { sessionId }))}>Reset baseline</button>
         {running && <span className="live"><i /> Agent is working</span>}
         <span className="muted small">
           {review.files.length} file{review.files.length === 1 ? "" : "s"} · <b className="stat-add">+{adds}</b> <b className="stat-del">−{dels}</b>
           {review.files.length > 0 && ` · ${viewedCount} viewed`}
         </span>
       </div>
+      {view === "local" ? (
+        <div className="review-sub">
+          <div className="seg sm">
+            <button className={cx(since === "all" && "on")} onClick={() => void loadReview("all")}>All changes</button>
+            <button className={cx(since === "review" && "on")} disabled={!review.hasLastReview} onClick={() => void loadReview("review")} title={review.hasLastReview ? "Only what changed after you last sent a review" : "Send a review first"}>Since last review</button>
+          </div>
+          <span className="grow" />
+          <button className="link" title="Treat what is on disk right now as the starting point. Everything before this disappears from the list." onClick={() => confirm("Start the review from now? Changes made so far will no longer be listed.") && act(client.call("review.reset", { sessionId }))}>Reset baseline</button>
+        </div>
+      ) : (
+        review.branch && (
+          <div className="review-sub">
+            <span className="mono branch-name" title="The branch you are on">{review.branch.name}</span>
+            <span className="muted">compared with</span>
+            <select className="base-pick" value={review.branch.base ?? ""} onChange={(e) => act(client.call("review.base", { sessionId, branch: e.target.value }))} title="The branch the MR will target">
+              {!review.branch.base && <option value="">Pick a base…</option>}
+              {review.branch.branches.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+            {review.branch.mergeBase && <span className="muted small">since {review.branch.mergeBase.slice(0, 7)}</span>}
+            <span className="grow" />
+            {(review.pendingAll ?? 0) > review.pending && <span className="muted small">{(review.pendingAll ?? 0) - review.pending} more in the other view</span>}
+          </div>
+        )
+      )}
+      {view === "branch" && review.branch?.error && <div className="review-filter">{review.branch.error}</div>}
+      {view === "branch" && review.branch?.onBase && !review.branch.error && <div className="review-filter">You are on {review.branch.base ?? "the base branch"} itself, so only uncommitted changes show up.</div>}
 
       {review.ignored.length > 0 && (
         <div className="review-hidden">
@@ -124,8 +151,8 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
       <div className="review-body">
         {review.files.length === 0 && (
           <div className="review-empty">
-            <b>{since === "review" ? "Nothing new since your last review" : "No code changes yet"}</b>
-            <span>{since === "review" ? "The agent has not touched anything since you sent your comments." : "When the agent edits code in Build mode, the changes show up here as it works."}</span>
+            <b>{view === "branch" ? "No differences from the base branch" : since === "review" ? "Nothing new since your last review" : "No code changes yet"}</b>
+            <span>{view === "branch" ? "Nothing on this branch differs from its base yet." : since === "review" ? "The agent has not touched anything since you sent your comments." : "When the agent edits code in Build mode, the changes show up here as it works."}</span>
           </div>
         )}
         {groups.map((g) => (
@@ -157,6 +184,7 @@ interface CardProps {
   act: (p: Promise<unknown>) => void
   sessionId: string
   byFile: Map<string, ReviewComment[]>
+  view: "local" | "branch"
 }
 
 function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
@@ -191,7 +219,7 @@ function FileCard({ file, ...p }: { file: ReviewFile } & CardProps) {
         <button className="link hide" title="Hide a folder from this list for the whole project" onClick={(e) => { e.stopPropagation(); const first = file.path.split("/")[0]!; const def = file.path.includes("/") ? (first.startsWith(".") ? first : file.path.slice(0, file.path.lastIndexOf("/"))) : file.path; const g = prompt("Hide files in this folder or matching this pattern:", def); if (g?.trim()) p.act(client.call("review.ignore", { sessionId: p.sessionId, pattern: g.trim(), on: true })) }}>Hide</button>
         <span className="rf-stat"><b className="stat-add">+{file.added}</b> <b className="stat-del">−{file.removed}</b></span>
         <label className="viewed" onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" checked={file.viewed} onChange={(e) => { setFolded(null); p.act(client.call("review.viewed", { sessionId: p.sessionId, path: file.path, viewed: e.target.checked })) }} /> Viewed
+          <input type="checkbox" checked={file.viewed} onChange={(e) => { setFolded(null); p.act(client.call("review.viewed", { sessionId: p.sessionId, path: file.path, viewed: e.target.checked, view: p.view })) }} /> Viewed
         </label>
       </div>
       {!collapsed && (
@@ -248,14 +276,14 @@ function Row({ file, line, lang, ...p }: { file: ReviewFile; line: DiffLine; lan
   )
 }
 
-function Composer({ target, decisions, setComposer, act, sessionId }: { target: Target } & CardProps) {
+function Composer({ target, decisions, setComposer, act, sessionId, view }: { target: Target } & CardProps) {
   const [text, setText] = useState("")
   const [dec, setDec] = useState("")
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => ref.current?.focus(), [])
   const submit = () => {
     if (!text.trim()) return
-    act(client.call("review.add", { sessionId, ...target, text, decisionId: dec || undefined }).then(() => setComposer(null)))
+    act(client.call("review.add", { sessionId, ...target, text, decisionId: dec || undefined, view }).then(() => setComposer(null)))
   }
   return (
     <div className="cm composing">
