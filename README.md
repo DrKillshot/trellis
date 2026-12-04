@@ -16,11 +16,11 @@ Sessions are grouped by project (discovered from your Claude Code history) and y
 Requires [Bun](https://bun.sh) (`curl -fsSL https://bun.sh/install | bash`) and a working Claude Code login (run `claude` once if unsure).
 
 ```bash
-bun install -g @drkillshot/trellis
+bun install -g @bruno.mota/trellis
 cd your/project && trellis          # opens http://127.0.0.1:3210
 ```
 
-Or without installing: `bunx @drkillshot/trellis`.
+Or without installing: `bunx @bruno.mota/trellis`.
 
 ## Run it from source
 

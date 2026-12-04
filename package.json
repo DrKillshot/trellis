@@ -1,5 +1,5 @@
 {
-  "name": "@drkillshot/trellis",
+  "name": "@bruno.mota/trellis",
   "version": "0.1.0",
   "description": "Design sessions with Claude on an Excalidraw canvas. Decisions are recorded, diagrams stay tied to the code.",
   "license": "MIT",
