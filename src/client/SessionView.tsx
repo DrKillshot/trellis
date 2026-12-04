@@ -74,7 +74,7 @@ export function SessionView({ projectId, sessionId }: { projectId: string; sessi
   useEffect(() => setFull(false), [sessionId])
   // The canvas has a new size: fit the drawing to it again.
   useEffect(() => {
-    const t = setTimeout(() => getCanvasApi()?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true, duration: 250 } as any), 120)
+    const t = setTimeout(() => getCanvasApi()?.scrollToContent(undefined, { fitToViewport: true, maxZoom: 1, viewportZoomFactor: 0.85, animate: true, duration: 250 } as any), 120)
     return () => clearTimeout(t)
   }, [full])
 

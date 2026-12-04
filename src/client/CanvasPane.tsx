@@ -103,7 +103,7 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
       if (!changed.length) return
       for (const e of changed) sent.current.set(e.id, e.version)
       api.updateScene({ elements: merged as any, captureUpdate: CaptureUpdateAction.NEVER })
-      if (changed.some((e) => !e.isDeleted)) api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true, duration: 400 } as any)
+      if (changed.some((e) => !e.isDeleted)) api.scrollToContent(undefined, { fitToViewport: true, maxZoom: 1, viewportZoomFactor: 0.85, animate: true, duration: 400 } as any)
     }
     const onBridge = async (ev: Event) => {
       const { reqId, selection } = (ev as CustomEvent).detail
@@ -140,7 +140,7 @@ export default function CanvasPane({ sessionId }: { sessionId: string }) {
           apiRef.current = api
           setCanvasApi(api)
           // Fit once the pane has its real size; at mount it can still be zero.
-          setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85 } as any), 150)
+          setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, maxZoom: 1, viewportZoomFactor: 0.85 } as any), 150)
         }}
         onChange={onChange}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false as any, toggleTheme: false } }}
