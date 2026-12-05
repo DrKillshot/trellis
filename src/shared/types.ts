@@ -274,3 +274,36 @@ export interface ReviewView {
   /** Changed files on disk that the agent did not touch (not listed in the agent scope). */
   others: number
 }
+
+/** One changed file as git sees it right now, project-relative. */
+export interface GitFile {
+  path: string
+  /** M changed, A new, D deleted, R renamed, U conflicted */
+  status: "M" | "A" | "D" | "R" | "U" | "?"
+  add: number
+  del: number
+  staged: boolean
+  /** The agent edited it in this session. Filled in by the server. */
+  agent?: boolean
+}
+
+export interface GitStatus {
+  git: boolean
+  /** null while detached */
+  branch: string | null
+  detached?: string
+  upstream: string | null
+  remote: string | null
+  /** Commits not on the upstream (or on no remote at all, when there is no upstream). */
+  ahead: number
+  /** As of the last fetch. Trellis does not fetch by itself. */
+  behind: number
+  /** You are on the repository's default branch. */
+  onBase: boolean
+  merging: boolean
+  files: GitFile[]
+  identity: { name: string; email: string } | null
+}
+
+export type GitCommitResult = { ok: true; commit: string; files: number } | { ok: false; error: string }
+export type GitPushResult = { ok: true; upstream: string } | { ok: false; error: string; rejected?: boolean }

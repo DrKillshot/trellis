@@ -463,3 +463,38 @@ table.diff tr.cm-row > td { padding: 8px 12px 10px 76px; background: hsl(var(--b
 .seg.sm button { height: 24px; font-size: 12px; padding: 0 9px; }
 .branch-name { padding: 2px 8px; border-radius: 7px; background: hsl(var(--secondary)); font-size: 12px; }
 .base-pick { background: hsl(var(--background)); border: 1px solid hsl(var(--border)); border-radius: 8px; padding: 2px 6px; font-size: 12px; max-width: 200px; }
+
+/* commit and push, docked under the diff */
+.cbox { flex: none; border-top: 1px solid hsl(var(--border)); background: hsl(var(--card)); display: flex; flex-direction: column; }
+.cbox-branch { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-width: 0; font-size: 12.5px; }
+.cbox-name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cbox-up { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cbox-toggle { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: hsl(var(--muted-foreground)); }
+.cbox-toggle:hover { background: hsl(var(--foreground) / .08); color: hsl(var(--foreground)); }
+.cbox-toggle .chev { width: 14px; height: 14px; transition: transform .12s; transform: rotate(-90deg); }
+.cbox-toggle .chev.down { transform: rotate(90deg); }
+.cbox-banner { margin: 0 12px 8px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; background: rgb(96 165 250 / .12); color: var(--info); }
+.cbox-banner.warn { background: rgb(255 186 99 / .12); color: var(--amber); }
+.cbox-banner.err { background: rgb(248 113 113 / .12); color: #f87171; }
+.cbox-files { border-top: 1px solid hsl(var(--border)); display: flex; flex-direction: column; min-height: 0; }
+.cbox-list { max-height: 168px; overflow: auto; }
+.cbox-row { display: flex; align-items: center; gap: 9px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; min-width: 0; }
+.cbox-row:hover { background: hsl(var(--foreground) / .04); }
+.cbox-row.dim .cbox-path { color: hsl(var(--muted-foreground)); }
+.cbox-row input { accent-color: var(--success); flex: none; margin: 0; }
+.cbox-all { background: hsl(var(--muted)); font-weight: 600; cursor: default; }
+.cbox-grow { flex: 1; min-width: 0; }
+.cbox-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.cbox-st { flex: none; width: 17px; height: 17px; border-radius: 4px; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; font-family: var(--mono); background: rgb(255 186 99 / .16); color: var(--amber); }
+.cbox-st.A, .cbox-st.R { background: rgb(52 211 153 / .16); color: var(--success); }
+.cbox-st.D, .cbox-st.U { background: rgb(248 113 113 / .16); color: #f87171; }
+.cbox-form { padding: 10px 12px 12px; border-top: 1px solid hsl(var(--border)); display: flex; flex-direction: column; gap: 8px; }
+.cbox-msg { width: 100%; resize: none; border-radius: 9px; background: hsl(var(--input)); border: 1px solid hsl(var(--border)); padding: 7px 10px; color: inherit; font: inherit; font-size: 13px; outline: none; }
+.cbox-msg:focus { border-color: hsl(var(--foreground) / .35); }
+.cbox-act { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px; }
+.cbox-form .cbox-act { padding: 0; }
+.cbox-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cbox-note { margin: 0 12px 10px; font-size: 12.5px; line-height: 1.45; color: var(--success); white-space: pre-wrap; word-break: break-word; }
+.cbox-form .cbox-note { margin: 0; }
+.cbox-note.err { color: #f87171; }
+.cbox-note.warn { color: var(--amber); }

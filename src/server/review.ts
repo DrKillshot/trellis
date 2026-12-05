@@ -163,6 +163,12 @@ export class ReviewService {
   dirty(s: SessionState) {
     this.hub.emit("review", { sessionId: s.meta.id })
   }
+  /** Files the agent edited in this session: recorded as it happens, plus every edit in the transcript (covers sessions from before recording). */
+  async agentFiles(s: SessionState): Promise<Set<string>> {
+    const touched = new Set((await this.state(s)).touched ?? [])
+    for (const it of s.transcript) if (it.kind === "tool" && it.file && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(it.name) && it.status !== "error") touched.add(it.file)
+    return touched
+  }
   async pendingCount(s: SessionState) {
     return (await this.state(s)).comments.filter((c) => c.status === "pending").length
   }
@@ -197,8 +203,7 @@ export class ReviewService {
     const from = since === "review" && st.lastReview ? st.lastReview : st.base
     const every = from ? await diffFiles(s.projectPath, from, cur) : []
     // What the agent edited: recorded as it happens, plus every edit in the transcript (covers sessions from before recording).
-    const touched = new Set(st.touched ?? [])
-    for (const it of s.transcript) if (it.kind === "tool" && it.file && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(it.name) && it.status !== "error") touched.add(it.file)
+    const touched = await this.agentFiles(s)
     const mine = scope === "all" ? every : every.filter((f) => !matchesAny(NOT_SOURCE, f.path) && (touched.has(f.path) || (f.oldPath ? touched.has(f.oldPath) : false)))
     const all = mine.filter((f) => !matchesAny(ignored, f.path))
     const others = every.length - mine.length

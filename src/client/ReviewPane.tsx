@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { DiffLine } from "../shared/diffparse"
 import type { Decision, ReviewComment, ReviewFile } from "../shared/types"
+import CommitBox from "./CommitBox"
 import { Md } from "./Markdown"
 import { highlightLine, languageFor, loadLanguage } from "./highlight"
 import { Chevron, Plus, Trash } from "./icons"
@@ -173,6 +174,7 @@ export default function ReviewPane({ sessionId }: { sessionId: string }) {
           <button className="btn primary sm" disabled={sending} onClick={() => void send()}>Send review</button>
         </div>
       )}
+      <CommitBox sessionId={sessionId} view={view} tick={review} />
     </div>
   )
 }

@@ -6,6 +6,7 @@ import type { ServerWebSocket } from "bun"
 import { existsSync as exists, readdirSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { listCommands } from "./commands"
+import { gitCommit, gitPush, gitStatus } from "./gitops"
 import { checkNew, createProjectFolder } from "./newproject"
 import { dirname, resolve as resolvePath } from "node:path"
 
@@ -147,6 +148,25 @@ export function startServer(opts: ServerOptions) {
       await hub.note(s, "Snapshot taken. Build mode is on: the agent can edit code now.", "success")
       void hub.send(p.sessionId, { text: "The design is approved. Build it from the canvas and the decisions. Start with the first box and keep edits focused.", shown: "Build from this design", selection: [] }).catch((err: Error) => hub.emit("error", { sessionId: p.sessionId, message: err.message }))
       return true
+    },
+    "git.status": async (p) => {
+      const s = await hub.load(p.sessionId)
+      const st = await gitStatus(s.projectPath)
+      const mine = await hub.review.agentFiles(s)
+      return { ...st, files: st.files.map((f) => ({ ...f, agent: mine.has(f.path) })) }
+    },
+    "git.commit": async (p) => {
+      const s = await hub.load(p.sessionId)
+      const paths = Array.isArray(p.paths) ? p.paths.filter((x: unknown): x is string => typeof x === "string") : []
+      const r = await gitCommit(s.projectPath, String(p.message ?? ""), paths)
+      if (r.ok) hub.review.dirty(s)
+      return r
+    },
+    "git.push": async (p) => {
+      const s = await hub.load(p.sessionId)
+      const r = await gitPush(s.projectPath)
+      if (r.ok) hub.review.dirty(s)
+      return r
     },
     "review.get": (p) => hub.review.get(p.sessionId, p.since === "review" ? "review" : "all", p.scope === "all" ? "all" : "agent", p.view === "branch" ? "branch" : "local"),
     "review.add": (p) => hub.review.addComment(p.sessionId, p),
